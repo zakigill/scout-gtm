@@ -1,0 +1,198 @@
+# scout-gtm: project brief for Claude Code
+
+Read this first in every session. The build order and progress live in PLAN.md.
+
+Scout business context (product, ICP, personas, customers, messaging rules) is imported here
+and is the source of truth on anything about Scout as a business:
+
+@docs/scout-context.md
+
+## What this project is
+
+Automated outbound for **Scout**, a network intelligence platform for VCs raising capital
+(it shows a fund the warmest paths from its network into the LPs it wants to raise from).
+Outreach is on LinkedIn. This repo builds the data side: a universe of target VC firms,
+signals that a firm is raising, scoring, and the prospect list that feeds outreach.
+
+Owner: Zaki (Scout). Technical background but has not coded in years:
+* Start EVERY reply with one italic line in plain English: where we are in PLAN.md and what
+  the current step is doing, e.g. *Step 1: building the list of target firms from the PitchBook file.*
+* Explain what you are about to do in plain English before doing it.
+* Ask before installing new packages, changing the Google Sheet's structure, or deleting anything.
+* Prefer simple, readable Python over clever code. Comment the why, not the what.
+
+## ICP (who we sell to)
+
+Full detail in docs/scout-context.md, section 2. For the code:
+* VC firms only. Drop advisory boutiques, banks, holdings, closed municipal/public funds and PE.
+* Geography: Western Europe including the Nordics, all countries weighted equally.
+  US funds are in scope but rank below Western Europe (not in the seed data yet).
+* Fund II and above is ideal; Fund I is slightly weaker but still in ICP.
+  No fund size exclusion. Never drop large managers for size.
+* Funds in market rank highest; an announced first or second close is the strongest signal.
+* "Overdue but not yet raising" has no urgency. Final close: remove from the target list.
+* PitchBook "Most Likely Fundraising" is an unreliable hint: store it, do not score on it.
+* Excluded: current Scout customers, Francesca's pipeline (see the Exclusions tab), firms out
+  of business or acquired. Never hardcode customers in code.
+
+## Environment
+
+* Mac. Project folder: `~/Developer/scout-gtm`. Python virtual environment in `.venv`
+  (activate with `source .venv/bin/activate`).
+* Packages are listed in `requirements.txt`. Add any new package there.
+* Scheduled runs: GitHub Actions, `.github/workflows/monitor.yml` (Mondays 07:00 UTC,
+  plus a manual "Run workflow" button).
+* Secrets: `.env` locally, GitHub Actions secrets in the cloud. Keys: ANTHROPIC_API_KEY,
+  COMPANIES_HOUSE_API_KEY, GOOGLE_SHEET_ID, GOOGLE_APPLICATION_CREDENTIALS
+  (points to `service-account.json`).
+
+### Hard rules on secrets and data
+
+* Never print, log, or commit `.env`, `service-account.json`, or any key.
+* Never commit the PitchBook export or anything in `data/`. Both are gitignored.
+* The PitchBook export was downloaded under a third party's PitchBook subscription. Use it
+  only as the seed for this project; do not republish or share it.
+
+## System of record: Google Sheet "scout-gtm"
+
+Sheet ID comes from GOOGLE_SHEET_ID. Four working tabs plus Exclusions (described under Data files). Always address tabs by name, never by
+position (`.sheet1` is wrong). Header row is row 1; data starts row 2.
+
+**Accounts** (one row per firm, the company universe; includes firms not raising now)
+account_id, firm_name, website_domain, hq_country, sub_region, status, tier, total_score,
+fit_score, timing_score, open_funds, funds_closed, last_closed_fund_name,
+last_closed_fund_close_date, last_closed_fund_size_m, median_fund_size_m,
+most_likely_fundraising, stage_focus, sector_focus, investment_professionals, first_source,
+latest_signal_date, signal_count, needs_enrichment, excluded_reason, last_updated
+
+**Signals** (one row per event; append only, never overwrite)
+signal_id, account_id, firm_name_raw, match_status, source_type, source_name, source_url,
+event_date, found_date, trigger_type, fund_name, fund_number, amount_m, target_m, currency,
+trigger_summary
+
+**People** (one row per prospect)
+person_id, account_id, firm_name, full_name, first_name, title, role_bucket, linkedin_url,
+linkedin_url_source, outreach_status, invite_date, accepted_date, recent_post_summary,
+name_drop_firms, t1_draft, t1_approved, owner, notes
+
+**Touches** (one row per message or invite; append only)
+touch_id, date, person_id, account_id, channel, touch_type, message_text, opener_type,
+name_drop_used, outcome, sent_by
+
+### Fixed vocabularies (the Sheet enforces these as dropdowns; use exactly these values)
+
+* status: raising_now, likely_raising_soon, not_raising, excluded
+* tier: A, B, C
+* source_type / first_source: pitchbook_seed, clay_alert, news_rss, google_alert,
+  companies_house, sec_form_d, eif_bbb, linkedin_post, manual
+* match_status: matched, new_account, needs_review
+* trigger_type: fund_launch, first_close, second_close, final_close, new_vehicle, other
+* role_bucket: fundraising_ir, partner_budget_holder, junior_daily_user, other
+* linkedin_url_source: scout, clay, skill, manual
+* outreach_status: not_contacted, invited, connected, t1_sent, replied, meeting_booked,
+  not_interested, do_not_contact
+* touch channel: linkedin, email. touch_type: invite, t1, t2, t3, reply_in, reply_out
+* outcome: no_response, positive, neutral, negative, meeting_booked
+* yes/no fields: most_likely_fundraising, needs_enrichment (lowercase yes / no)
+* t1_approved: checkbox (TRUE / FALSE)
+
+### Outreach history and re-contact rules
+
+* Firms (Accounts) stay in the universe and keep receiving signals even if contacted before.
+  Past outreach never excludes a firm; only the Exclusions tab does.
+* People and Touches hold the history. Do not message the same person again within 90 days
+  of their last touch (config.RECONTACT_COOLDOWN_DAYS) unless their firm has a new signal
+  dated after that touch. A re-approach should reference the earlier contact.
+
+### ID and matching rules
+
+* account_id: `pb_<PitchBook Investor ID>` for seed firms (e.g. pb_56355-94);
+  `ac_<8-char hash of website_domain or normalised name>` for firms found later.
+  Every other tab links to account_id, never to the firm name.
+* Matching a signal to a firm: website domain first, then normalised name (lowercase, strip
+  punctuation and words like ventures, capital, partners, vc, llp, ltd, gmbh, fund I/II/III).
+  Exact match: matched. No match: create the account (needs_enrichment = yes), match_status
+  new_account. Close but not certain: needs_review, and do NOT create a duplicate.
+* Dates are written as text in ISO format (2026-11-29).
+
+## Where AI is used (and where it is not)
+
+* Plain code, no AI: fetching sources, keyword filtering, dedupe, matching, scoring.
+* `claude-haiku-5-5`: classifying and extracting fields from news items and filings.
+  Return JSON only. Use the Message Batches API for weekly runs where practical.
+* `claude-sonnet-5-5`: drafting outreach messages and research that needs judgement.
+* Agentic web search only as a fallback for items that plain code cannot resolve.
+  Always cap turns and log what each run cost.
+
+## Data files outside the repo
+
+* PitchBook seed export:
+  `~/Documents/Scout/05 Market Research/PitchBook Data Exports/PitchBookEUVCsFundraisingOctober2026.xlsx`
+  Tab "Data". Rows 1 to 7 are PitchBook header notes; column headers are on row 8;
+  firms start on row 9 (1,704 firms, 173 columns). Useful columns include Investor ID,
+  Investors, Website, HQ Country/Territory/Region, HQ Global Sub Region, Investor Status,
+  # of Investment Professionals, # Funds Open, # Funds Closed, Most Likely Fundraising,
+  Median Fund Size, Last Closed Fund Name / Vintage / Size / Close Date / Open Date,
+  Preferred Verticals, Preferred Investment Types.
+* Exclusions live in the Google Sheet tab **Exclusions** (firm_name, website_domain, reason,
+  scout_id, refreshed_at). This is the single source of truth, readable by local and GitHub runs.
+  * reason "customer": Scout CURRENT_CUSTOMERS board, every column except Churned.
+  * reason "pipeline: <column>": Scout PROSPECTIVE_CUSTOMERS board, columns Call Booked,
+    Follow Up, Next Steps and Priority only (never Timing).
+  * Both are refreshed automatically on the 1st and 15th of each month by a Claude scheduled task
+    ("Refresh Scout exclusions"). Code only reads this tab; never write customer or pipeline rows.
+  * reason "manual: ..." rows are hand-added by Zaki and must never be overwritten.
+  * website_domain may be blank; match on normalised firm name and send unsure matches to review.
+* `data/exclusions.csv` is a one-off local copy from 29 Nov 2026, superseded by the tab. Do not use.
+
+## Scout folder map (`~/Documents/Scout`, read access via .claude/settings.json)
+
+Look here before searching. Paths are relative to `~/Documents/Scout/`.
+Read freely; never move, rename or edit files in this folder without asking.
+
+Prior outreach (import before contacting anyone, so nobody is contacted twice):
+* `08 LinkedIn Export/`: Zaki's LinkedIn data export (messages.csv, Connections.csv,
+  Invitations.csv). The real record of what was sent and who accepted; takes priority over
+  the drafts below. It also holds personal conversations: import ONLY threads with people at
+  firms in Accounts, and never copy message text from anyone else into the Sheet.
+* `Claude outputs/fund2_people.csv`: 145 prospects at 38 Fund II firms. Columns: Priority,
+  Fund, Website, Fund status, Name, Title, Role in a Scout deal, Why this person, Email,
+  LinkedIn URL, Source, Contacted? (fill in), Notes (fill in).
+* `Claude outputs/Clay_T1_LinkedIn_messages.xlsx`: tab "T1 messages", 29 drafted T1s
+  (Full name, Fund, T1 LinkedIn message). Treat as drafted; sent status is TBC.
+* `Claude outputs/Fund2_Currently_Raising_Clay_Import.csv`, `Fund2_PitchBook_Fund_Fields.csv`,
+  `Fund_Status_Lookup.csv`: the 38-firm Fund II shortlist with raising status and fund fields.
+
+Other target lists (sources of extra accounts, tag first_source = manual):
+* `07 Events/Slush 2026/Slush_VC_Target_List.xlsx`: 92 VCs, tiered, with PitchBook fund fields.
+* `03 Prospecting Lists/Nordics/Swedish_VC_Targets.xlsx`: Swedish VC targets with contacts,
+  plus an "Excluded" tab with reasons.
+* `03 Prospecting Lists/Nordics/Finnish_VC_Scout_Contacts.xlsx`: Finnish VC contacts.
+
+Market data:
+* `05 Market Research/PitchBook Data Exports/PitchBookEUVCsFundraisingOctober2026.xlsx`:
+  the seed universe (details above).
+* `05 Market Research/PitchBook Data Exports/PitchBookNordicLPsintoVCs.xlsx`: Nordic LPs
+  investing in VC funds (LP side, not targets).
+
+Messaging and positioning (for T1 drafting and objection handling):
+* `01 Sales Collateral/Scout_2-Pager.pdf`: proof points quoted in docs/scout-context.md.
+* `02 Call Transcripts/Francesca/` and `02 Call Transcripts/Zaki/`: real call transcripts;
+  use for wording and objections, never quote them in outreach.
+* `05 Market Research/Scout Public LP Reports/`: country Public LP reports (assets to offer).
+
+Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook PDF reports.
+
+## Code layout (target)
+
+* `config.py`: regions, scoring weights, thresholds, model names. No secrets.
+* `sheet.py`: all Google Sheet reads and writes (by tab name).
+* `build_universe.py`: step 1. `score.py`: step 2. `monitor.py`: step 3.
+* `sources/`: one module per signal source (companies_house.py, rss.py, sec_form_d.py ...).
+
+## Current state
+
+* `monitor.py` is still the connection test from setup. It appends a test row to the FIRST
+  tab, which is now Accounts. Do not run it as-is; it gets replaced in step 3.
+* Only `.gitignore` and `README.md` are committed so far. `monitor.py`, `requirements.txt`
+  and the workflow file exist locally but are not on GitHub yet.
