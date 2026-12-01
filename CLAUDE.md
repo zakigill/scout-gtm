@@ -194,5 +194,8 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
 
 * `monitor.py` is still the connection test from setup. It appends a test row to the FIRST
   tab, which is now Accounts. Do not run it as-is; it gets replaced in step 3.
-* Only `.gitignore` and `README.md` are committed so far. `monitor.py`, `requirements.txt`
-  and the workflow file exist locally but are not on GitHub yet.
+* Step 1 built: `build_universe.py` (Accounts from PitchBook) and `import_prior.py`
+  (prior lists into People/Accounts). Shared code: `config.py`, `sheet.py`, `matching.py`.
+* Committed locally but NOT pushed: pushing activates the Monday workflow, which still
+  runs the connection-test monitor.py. Push once monitor.py is replaced (or the schedule
+  is disabled).

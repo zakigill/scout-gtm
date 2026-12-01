@@ -2,4 +2,6 @@ requests
 anthropic
 gspread
 google-auth
-python-dotenv 
+python-dotenv
+pandas
+openpyxl

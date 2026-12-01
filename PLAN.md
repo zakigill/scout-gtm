@@ -10,7 +10,7 @@ Tick the box when a step's "Done when" is true. Project rules are in CLAUDE.md.
 * [x] Exclusions tab in the Sheet: 23 customers + 96 pipeline firms (29 Nov 2026),
       refreshed on the 1st and 15th by the "Refresh Scout exclusions" scheduled task
 * [x] Scout business context saved to docs/scout-context.md and imported by CLAUDE.md
-* [ ] First commit of the real project files (see "Housekeeping" below)
+* [x] First commit of the real project files (see "Housekeeping" below)
 
 ## Step 1: Build the company universe (build_universe.py)
 Read the PitchBook export and write one Accounts row per in-ICP firm.
@@ -28,6 +28,16 @@ Read the PitchBook export and write one Accounts row per in-ICP firm.
 
 Done when: Accounts is filled, the status counts printed by the script look sensible,
 and re-running the script changes nothing.
+
+* [x] build_universe.py written and run 1 Dec 2026: 929 firms (218 raising_now,
+      90 likely_raising_soon, 584 not_raising, 37 excluded of which 7 are "review:"
+      possible matches for Zaki to confirm). Re-run changes nothing.
+      website_domain comes from PitchBook HQ Email (the Website column is empty).
+* [x] import_prior.py written and run 1 Dec 2026: 147 People (fund2_people + T1 drafts),
+      11 manual accounts added. Re-run changes nothing.
+* [ ] Decide: include Southern Europe? 5 Italian firms (20 people) on the Fund II list
+      are skipped because they are outside config.REGIONS.
+* [ ] LinkedIn export import (waiting for the download).
 
 Also in step 1: import prior outreach so nobody is contacted twice.
 * LinkedIn export (`~/Documents/Scout/08 LinkedIn Export/`, when downloaded): invitations,
@@ -70,6 +80,10 @@ Sources, in build order:
 1. Companies House: newly registered limited partnerships whose names suggest a VC fund
 2. RSS: European VC news (Sifted, Tech.eu, EU-Startups, where feeds exist) and Google Alerts
    delivered as RSS ("first close", "final close", "Fund II", "Fund III", ...)
+   * Real Deals (realdeals.eu.com): mainly PE, so do NOT ingest the whole site. Watch the
+     VC column "Venture Views" (https://realdeals.eu.com/articles/category/venture-views),
+     which covers VC fund launches and interviews with VC managers. Check for a feed; if none,
+     fetch that category page weekly. Some articles may be paywalled: use headline + standfirst.
 3. SEC EDGAR Form D: new filings by funds with a European address
 4. EIF and British Business Bank commitment announcements
 
@@ -112,6 +126,15 @@ and name_drop_used. Adjust scoring weights and copy.
       Arrives by email to z.gill@hotmail.co.uk, usually within 24 hours; the download link
       expires after about 72 hours. Claude checks Hotmail on 2 and 3 Dec. When it lands:
       download, unzip into ~/Documents/Scout/08 LinkedIn Export/, then run the step 1 import.
+* [ ] US VC expansion (research first, then add to the universe):
+      * Test the hypothesis: US VC funds raise heavily from endowments and foundations, so
+        Scout's endowment coverage could be the hook. Check how many endowments, foundations
+        and pensions Scout actually covers in the US (Scout has c. 34% US LPs overall).
+      * Decide the US ICP with Francesca: which states/hubs, fund number, fund size,
+        sectors; confirm US moves from "in scope, below Western Europe" to a target.
+      * Find a US seed list (the October PitchBook export is Europe-only): new export,
+        Clay search, or SEC Form D filings by US VC funds (a strong free signal in the US).
+      * Messaging: US-specific name-drops (US customers, if any) and the endowment angle.
 * [ ] Confirm which of the 29 drafted T1s in Clay_T1_LinkedIn_messages.xlsx were sent.
 * [ ] Confirm where Clay alerts land today (Clay table, email, Slack) for step 3.
 

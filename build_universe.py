@@ -1,0 +1,229 @@
+"""Step 1: build the Accounts tab from the PitchBook seed export.
+
+Run:  python build_universe.py            (writes to the Sheet)
+      python build_universe.py --dry-run  (prints what would change, writes nothing)
+
+Safe to re-run: rows are keyed on account_id, existing rows are updated in place,
+and a row's last_updated only moves when something in it actually changed.
+"""
+
+import argparse
+import datetime
+from collections import Counter
+
+import pandas as pd
+
+import config
+import sheet
+from matching import domain_from_email, match_firm, normalise_domain, normalise_name
+
+TODAY = datetime.date.today()
+
+# Columns this script owns: refreshed from PitchBook on every run.
+SEED_FIELDS = [
+    "firm_name", "hq_country", "sub_region", "open_funds", "funds_closed",
+    "last_closed_fund_name", "last_closed_fund_close_date", "last_closed_fund_size_m",
+    "median_fund_size_m", "most_likely_fundraising", "stage_focus", "sector_focus",
+    "investment_professionals",
+]
+# Columns set only when a row is first created. Later steps (scoring, the signal
+# monitor, enrichment) own them afterwards, so a re-run must not reset them.
+NEW_ROW_DEFAULTS = {
+    "first_source": "pitchbook_seed",
+    "needs_enrichment": "no",
+    "signal_count": 0,
+}
+
+
+def load_pitchbook():
+    df = pd.read_excel(
+        config.PITCHBOOK_EXPORT,
+        sheet_name=config.PITCHBOOK_SHEET,
+        header=config.PITCHBOOK_HEADER_ROW - 1,
+        dtype=str,
+    )
+    # The last rows are a blank line and a PitchBook copyright note.
+    return df[df["Investors"].notna() & df["Investor ID"].notna()]
+
+
+def is_in_icp(row):
+    if row["Primary Investor Type"] not in config.INVESTOR_TYPES:
+        return False
+    if row["HQ Global Sub Region"] not in config.REGIONS:
+        return False
+    status = row["Investor Status"] if isinstance(row["Investor Status"], str) else ""
+    return not status.startswith(tuple(config.DEAD_STATUSES))
+
+
+def clean(value):
+    return "" if pd.isna(value) else str(value).strip()
+
+
+def to_number(value):
+    """PitchBook text -> int or float (2 dp); blank stays blank, never guessed."""
+    text = clean(value)
+    if not text:
+        return ""
+    num = round(float(text), 2)
+    return int(num) if num.is_integer() else num
+
+
+def to_iso_date(value):
+    text = clean(value)
+    return text[:10] if text else ""
+
+
+def years_since(iso_date):
+    if not iso_date:
+        return None
+    return (TODAY - datetime.date.fromisoformat(iso_date)).days / 365.25
+
+
+def seed_status(account):
+    """Raising status from PitchBook fund data alone (before exclusions)."""
+    if account["open_funds"] not in ("", 0):
+        return "raising_now"
+    age = years_since(account["last_closed_fund_close_date"])
+    if age is not None and config.NEXT_FUND_MIN_YEARS <= age <= config.NEXT_FUND_MAX_YEARS:
+        return "likely_raising_soon"
+    return "not_raising"
+
+
+def account_from_pitchbook(row):
+    return {
+        "account_id": f"pb_{clean(row['Investor ID'])}",
+        "firm_name": clean(row["Investors"]),
+        "website_domain": normalise_domain(clean(row["Website"]))
+        or domain_from_email(clean(row["HQ Email"])),
+        "hq_country": clean(row["HQ Country/Territory/Region"]),
+        "sub_region": clean(row["HQ Global Sub Region"]),
+        "open_funds": to_number(row["# Funds Open"]),
+        "funds_closed": to_number(row["# Funds Closed"]),
+        "last_closed_fund_name": clean(row["Last Closed Fund Name"]),
+        "last_closed_fund_close_date": to_iso_date(row["Last Closed Fund Close Date"]),
+        "last_closed_fund_size_m": to_number(row["Last Closed Fund Size"]),
+        "median_fund_size_m": to_number(row["Median Fund Size"]),
+        "most_likely_fundraising": clean(row["Most Likely Fundraising"]).lower(),
+        "stage_focus": clean(row["Preferred Investment Types"]),
+        "sector_focus": clean(row["Preferred Verticals"]),
+        "investment_professionals": to_number(row["# of Investment Professionals"]),
+    }
+
+
+def load_exclusions():
+    _, rows = sheet.read_tab("Exclusions")
+    return [
+        {"norm": normalise_name(r["firm_name"]),
+         "domain": normalise_domain(r.get("website_domain", "")),
+         "record": r}
+        for r in rows if r.get("firm_name")
+    ]
+
+
+def exclusion_for(account, exclusions):
+    """Return excluded_reason text, or '' if the firm is not excluded."""
+    status, rec = match_firm(account["firm_name"], account["website_domain"], exclusions)
+    if status == "matched":
+        return rec["reason"]
+    if status == "needs_review":
+        # Unsure: keep it out of outreach until Zaki confirms. Contacting a customer
+        # or Francesca's pipeline by mistake costs more than skipping one prospect.
+        return f"review: possible match to {rec['firm_name']} ({rec['reason']})"
+    return ""
+
+
+def same(a, b):
+    """Compare a Sheet value with a new value, ignoring 140 vs 140.0 vs '140'."""
+    def norm(v):
+        if isinstance(v, float) and v.is_integer():
+            v = int(v)
+        return str(v).strip()
+    return norm(a) == norm(b)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    df = load_pitchbook()
+    in_icp = df[df.apply(is_in_icp, axis=1)]
+    print(f"PitchBook firms: {len(df)}; in ICP (VC, {', '.join(config.REGIONS)}, alive): {len(in_icp)}")
+
+    exclusions = load_exclusions()
+    header, existing_rows = sheet.read_tab("Accounts")
+    existing = {r["account_id"]: r for r in existing_rows}
+    print(f"Exclusions rows: {len(exclusions)}; Accounts rows already in Sheet: {len(existing)}")
+
+    seed_ids = set()
+    created, updated = 0, 0
+    review = []
+    for _, pb_row in in_icp.iterrows():
+        new = account_from_pitchbook(pb_row)
+        acc_id = new["account_id"]
+        seed_ids.add(acc_id)
+        current = existing.get(acc_id)
+        row = dict(current) if current else {col: "" for col in header}
+        if not current:
+            row.update(NEW_ROW_DEFAULTS)
+            row["account_id"] = acc_id
+
+        for field in SEED_FIELDS:
+            row[field] = new[field]
+        # Keep a domain someone has already corrected or enriched.
+        if not row.get("website_domain"):
+            row["website_domain"] = new["website_domain"]
+
+        excluded_reason = exclusion_for(row, exclusions)
+        row["excluded_reason"] = excluded_reason
+        if excluded_reason:
+            row["status"] = "excluded"
+            if excluded_reason.startswith("review:"):
+                review.append((row["firm_name"], excluded_reason))
+        elif current and current.get("status") and current["status"] != "excluded" \
+                and str(current.get("signal_count") or 0) not in ("", "0"):
+            # A real signal from the monitor beats the October snapshot.
+            pass
+        else:
+            row["status"] = seed_status(row)
+
+        if current is None:
+            row["last_updated"] = TODAY.isoformat()
+            existing[acc_id] = row
+            created += 1
+        elif any(not same(current.get(c, ""), row.get(c, "")) for c in header
+                 if c != "last_updated"):
+            row["last_updated"] = TODAY.isoformat()
+            existing[acc_id] = row
+            updated += 1
+
+    untouched = [r for k, r in existing.items() if k not in seed_ids]
+    final_rows = list(existing.values())
+
+    counts = Counter(r["status"] for r in final_rows if r["account_id"] in seed_ids)
+    print("\nStatus counts (seed firms):")
+    for status in ["raising_now", "likely_raising_soon", "not_raising", "excluded"]:
+        print(f"  {status:22} {counts.get(status, 0)}")
+    reasons = Counter(r["excluded_reason"].split(":")[0] for r in final_rows
+                      if r.get("excluded_reason"))
+    print("Excluded by reason:", dict(reasons))
+    if review:
+        print(f"\nUnsure exclusion matches ({len(review)}), please check:")
+        for name, reason in sorted(review):
+            print(f"  {name:40} -> {reason}")
+    if untouched:
+        print(f"\nRows in Accounts not in the current seed filter (left as they are): {len(untouched)}")
+
+    print(f"\nNew rows: {created}; changed rows: {updated}; unchanged: "
+          f"{len(seed_ids) - created - updated}")
+    if args.dry_run:
+        print("Dry run: nothing written.")
+    elif created or updated:
+        sheet.write_tab("Accounts", header, final_rows)
+        print("Accounts tab written.")
+    else:
+        print("Nothing changed; Sheet not touched.")
+
+
+if __name__ == "__main__":
+    main()
