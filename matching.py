@@ -19,6 +19,7 @@ GENERIC_FIRST_WORDS = {
     "climate", "common", "european", "europe", "global", "nordic", "nordics",
     "impact", "growth", "digital", "health", "future", "startup", "national",
     "international", "british", "german", "french", "swedish", "danish", "finnish",
+    "italian", "italy", "spanish", "spain",
 }
 
 

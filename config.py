@@ -18,6 +18,10 @@ PITCHBOOK_HEADER_ROW = 8  # rows 1-7 are PitchBook notes
 # plus the Baltics. Add "Southern Europe" here to bring in Spain, Italy, Portugal.
 REGIONS = ["Western Europe", "Northern Europe"]
 
+# Countries kept even though their PitchBook sub-region is not in REGIONS
+# (Italy and Spain are "Southern Europe"). Added 1 Dec 2026.
+EXTRA_COUNTRIES = ["Italy", "Spain"]
+
 INVESTOR_TYPES = ["Venture Capital"]  # PitchBook "Primary Investor Type"
 
 # Firms whose PitchBook "Investor Status" contains any of these words (any case) are

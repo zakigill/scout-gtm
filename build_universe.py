@@ -50,7 +50,8 @@ def load_pitchbook():
 def is_in_icp(row):
     if row["Primary Investor Type"] not in config.INVESTOR_TYPES:
         return False
-    if row["HQ Global Sub Region"] not in config.REGIONS:
+    if row["HQ Global Sub Region"] not in config.REGIONS \
+            and row["HQ Country/Territory/Region"] not in config.EXTRA_COUNTRIES:
         return False
     status = row["Investor Status"] if isinstance(row["Investor Status"], str) else ""
     return not any(word in status.lower() for word in config.DEAD_STATUS_WORDS)
@@ -172,7 +173,8 @@ def main():
 
     df = load_pitchbook()
     in_icp = df[df.apply(is_in_icp, axis=1)]
-    print(f"PitchBook firms: {len(df)}; in ICP (VC, {', '.join(config.REGIONS)}, alive): {len(in_icp)}")
+    print(f"PitchBook firms: {len(df)}; in ICP (VC, {', '.join(config.REGIONS + config.EXTRA_COUNTRIES)}, "
+          f"alive): {len(in_icp)}")
 
     exclusions = load_exclusions()
     if not args.dry_run:

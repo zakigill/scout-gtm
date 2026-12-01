@@ -88,7 +88,9 @@ def fit_score(account, signals, ir_accounts):
         score += config.FIT_FUND_II_PLUS if n >= 2 else config.FIT_FUND_I
 
     country = account.get("hq_country", "")
-    if account.get("sub_region") in config.REGIONS or country in config.EUROPE_COUNTRIES:
+    # All in-scope European countries score the same, Italy and Spain included.
+    if account.get("sub_region") in config.REGIONS or country in config.EUROPE_COUNTRIES \
+            or country in config.EXTRA_COUNTRIES:
         score += config.FIT_GEO_EUROPE
     elif country in config.US_COUNTRIES:
         score += config.FIT_GEO_US
