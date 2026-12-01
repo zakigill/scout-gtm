@@ -104,8 +104,14 @@ the top 30 and agreed (or the weights were adjusted).
       Innovation Fund, Seed Capital Bizkaia), 3 Tier B, 27 Tier C.
       Tiers unchanged until decisions are made: A 71 / B 177 / C 770.
       Only PitchBook rows are checked (manual accounts have no description).
-* [ ] Zaki to decide the 34 public_fund items in Review, then run
-      build_universe.py and score.py.
+* [x] Review decisions applied 1 Dec 2026: all 34 public_fund items -> exclude (status
+      excluded, reason "public fund"); all 8 exclusion_match items -> approve as new firm
+      (released; Ground State Ventures and Norrsken Launcher now Tier B, the other 6 Tier C).
+      Seed status counts: raising_now 263, likely_raising_soon 99, not_raising 622,
+      excluded 65 (public fund 34, pipeline 24, customer 10). Re-run changes nothing.
+      Tiers now A 67 / B 176 / C 749 (was 71 / 177 / 770); 79 flagged verify.
+      Top of Tier A: Cusp Capital Partners, Hiro Capital, Quadri Ventures (105), then
+      56 firms tied at 95.
 
 ## Step 3: Weekly signal monitor (monitor.py + sources/)
 For each source: fetch, keyword filter, dedupe against Signals.source_url,
