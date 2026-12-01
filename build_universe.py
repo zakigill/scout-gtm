@@ -9,6 +9,7 @@ and a row's last_updated only moves when something in it actually changed.
 
 import argparse
 import datetime
+import re
 from collections import Counter
 
 import pandas as pd
@@ -157,6 +158,54 @@ def exclusion_for(account, exclusions, decided=None, pending=None):
     return f"review: possible match to {rec['firm_name']} ({rec['reason']})"
 
 
+def public_fund_evidence(pb_row):
+    """Why this PitchBook firm looks like a public / government fund, or '' if it doesn't."""
+    found = []
+    name = clean(pb_row["Investors"])
+    for p in config.PUBLIC_FUND_NAME_PATTERNS:
+        m = re.search(p, name, re.IGNORECASE)
+        if m:
+            found.append(f"name '{m.group(0)}'")
+            break
+    description = clean(pb_row["Description"])
+    for p in config.PUBLIC_FUND_DESCRIPTION_PATTERNS:
+        m = re.search(p, description, re.IGNORECASE)
+        if m:
+            found.append(f"description '{m.group(0)}'")
+            break
+    types = clean(pb_row["Other Investor Types"])
+    for t in config.PUBLIC_FUND_INVESTOR_TYPES:
+        if t in types:
+            found.append(f"investor type '{t}'")
+            break
+    return ("PitchBook " + ", ".join(found)) if found else ""
+
+
+def public_fund_exclusion(account, pb_row, decided, pending):
+    """'public fund' if Zaki decided to exclude this firm, else ''.
+
+    Not auto-excluded: an undecided candidate keeps its normal status and is
+    queued in the Review tab once.
+    """
+    evidence = public_fund_evidence(pb_row)
+    if not evidence:
+        return ""
+    rid = review.review_id(review.PUBLIC_FUND, account["firm_name"], "")
+    decision = decided.get(rid, {}).get("decision", "")
+    if decision == "exclude":
+        return "public fund"
+    if not decision:
+        pending.append({
+            "type": review.PUBLIC_FUND,
+            "firm_name": account["firm_name"],
+            "account_id": account["account_id"],
+            "possible_match": "",
+            "reason": "possible public fund",
+            "source_link": evidence,
+        })
+    return ""
+
+
 def same(a, b):
     """Compare a Sheet value with a new value, ignoring 140 vs 140.0 vs '140'."""
     def norm(v):
@@ -180,6 +229,7 @@ def main():
     if not args.dry_run:
         review.ensure_tab()
     decided = review.decisions(review.EXCLUSION_MATCH) if _tab_exists() else {}
+    decided_public = review.decisions(review.PUBLIC_FUND) if _tab_exists() else {}
     pending = []
     header, existing_rows = sheet.read_tab("Accounts")
     existing = {r["account_id"]: r for r in existing_rows}
@@ -205,6 +255,8 @@ def main():
             row["website_domain"] = new["website_domain"]
 
         excluded_reason = exclusion_for(row, exclusions, decided, pending)
+        if not excluded_reason:
+            excluded_reason = public_fund_exclusion(row, pb_row, decided_public, pending)
         row["excluded_reason"] = excluded_reason
         if excluded_reason:
             row["status"] = "excluded"
@@ -243,12 +295,18 @@ def main():
         print(f"\nUnsure exclusion matches ({len(unsure)}), please check:")
         for name, reason in sorted(unsure):
             print(f"  {name:40} -> {reason}")
+    public = [p for p in pending if p["type"] == review.PUBLIC_FUND]
+    if public:
+        print(f"\nPossible public funds awaiting a decision ({len(public)}), not excluded yet:")
+        for p in sorted(public, key=lambda p: p["firm_name"].lower()):
+            print(f"  {p['firm_name'][:45]:45} {p['source_link']}")
     if untouched:
         print(f"\nRows in Accounts not in the current seed filter (left as they are): {len(untouched)}")
 
     print(f"\nNew rows: {created}; changed rows: {updated}; unchanged: "
           f"{len(seed_ids) - created - updated}")
-    applied = [rid for rid, r in decided.items() if not r.get("decided_at")]
+    applied = [rid for rid, r in {**decided, **decided_public}.items()
+               if not r.get("decided_at")]
     added = review.add_items(pending, dry_run=args.dry_run)
     print(f"Review tab: {added} new item(s) added, {len(applied)} decision(s) applied")
 

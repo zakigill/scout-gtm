@@ -29,6 +29,40 @@ INVESTOR_TYPES = ["Venture Capital"]  # PitchBook "Primary Investor Type"
 # future wording PitchBook uses.
 DEAD_STATUS_WORDS = ["out of business", "acquired", "merged"]
 
+# Possible public / government funds (development banks, regional agencies, state
+# funds). The ICP says they are not a fit, but the signals are fuzzy, so matches go to
+# the Review tab for Zaki to decide (exclude / keep) instead of being dropped.
+# Patterns are regular expressions, matched case-insensitively. Tuned 1 Dec 2026 on the
+# PitchBook seed: 34 firms flagged, all plausibly public.
+PUBLIC_FUND_NAME_PATTERNS = [
+    # Generic words for public bodies (bank as a whole word, so "Softbank" is not hit)
+    r"\bbank\b", r"-bank\b", r"nbank", r"strukturbank", r"\bbanca\b", r"\bbanco\b",
+    r"f(ö|oe)rder", r"development", r"commission", r"\bagency\b", r"\bagencia\b",
+    r"\bagenzia\b", r"\bagence\b", r"ministry", r"government", r"\bregione\b",
+    r"\br(é|e)gion\b", r"sviluppo", r"ontwikkelings", r"wirtschaftsservice",
+    # Named state, regional and supranational investors
+    r"bpifrance", r"\bnato\b", r"\bebrd\b", r"business finland", r"enterprise ireland",
+    r"scottish enterprise", r"british business", r"\bjeremie\b", r"institut catal",
+    r"innovatiefonds", r"innovationquarter", r"\buniiq\b", r"\bliof\b", r"\bnom\b",
+    r"oost nl", r"\blrm\b", r"\bsod[a-z]{2,6}\b", r"finlombarda", r"friulia",
+    r"lazio innova", r"hessen kapital", r"bayern kapital", r"niedersachsen", r"sachsen",
+    r"midlands engine", r"north east fund", r"northern powerhouse", r"\bkfw\b", r"\bcdp\b",
+    r"\benisa\b", r"\baxis\b", r"\bifu\b", r"\balmi\b", r"eifo", r"saminvest",
+    r"investinor", r"nysn(ø|o)", r"\btesi\b", r"finnvera", r"carbon trust", r"\bpmv\b",
+    r"\bsriw\b", r"\bsfpi\b", r"wallonie", r"\bgrowth fund\b", r"pa(í|i)s vasco",
+    r"bizkaia", r"xesgalicia", r"\baws\b", r"o(ö|oe) hightech", r"gr(ü|u)nderfonds ruhr",
+    r"deeptech & climate fonds",
+]
+PUBLIC_FUND_DESCRIPTION_PATTERNS = [
+    r"government", r"state[- ]owned", r"publicly[- ]owned",
+    r"public (sector|body|institution|agency|bank)", r"ministry", r"municipal",
+    r"regional development", r"development (bank|agency|company)", r"promotional bank",
+    r"economic development", r"arm of (nato|the european|the government|the state)",
+    r"owned by the (state|government|region|city|county|province)",
+]
+# PitchBook "Other Investor Types" values that mean a public owner.
+PUBLIC_FUND_INVESTOR_TYPES = ["Government", "Sovereign Wealth"]
+
 # A VC fund is usually raised every ~3 years, so a firm whose last fund closed
 # 2.5 to 3.5 years ago is probably about to raise the next one.
 NEXT_FUND_MIN_YEARS = 2.5

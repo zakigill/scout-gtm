@@ -94,6 +94,9 @@ decision, decided_at
   same as possible match -> excluded with that Exclusions row's reason;
   approve as new firm -> released, status from PitchBook; not a VC -> excluded, reason
   "not a VC"; ignore -> stays held, not asked again.
+* type public_fund (build_universe.py: PitchBook name, description or investor type suggests
+  a public / government fund; reason "possible public fund"; NOT auto-excluded, status stays
+  as PitchBook says until decided): exclude -> excluded, reason "public fund"; keep -> unchanged.
 * type firm_match (import_prior.py, later monitor.py: a firm may already be in Accounts):
   same as possible match -> linked to that account_id; approve as new firm -> new
   account created; not a VC / ignore -> not added.
@@ -115,8 +118,8 @@ decision, decided_at
 * score_flags: blank or verify (fund open in PitchBook but last close 5+ years ago)
 * yes/no fields: most_likely_fundraising, needs_enrichment (lowercase yes / no)
 * t1_approved: checkbox (TRUE / FALSE)
-* Review type: exclusion_match, firm_match. Review decision: approve as new firm,
-  same as possible match, not a VC, ignore
+* Review type: exclusion_match, firm_match, public_fund. Review decision: approve as new firm,
+  same as possible match, not a VC, ignore (match types); exclude, keep (public_fund)
 
 ### Outreach history and re-contact rules
 

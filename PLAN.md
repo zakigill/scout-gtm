@@ -93,9 +93,19 @@ the top 30 and agreed (or the weights were adjusted).
       Tier thresholds re-set so A is roughly the top 60 to 80 and B the next 100 to 150:
       A = total 90+ and timing 30+ (was 70+), B = 70 to 89 (was 50 to 69), C below 70.
       Result: A 59, B 144, C 697. Accounts gained two columns: investments_12m, score_flags.
-* [ ] Zaki to eyeball the new top 30. Open points: 49 firms still tie at 95; some Tier A
-      are public / regional funds (Investitions- und Strukturbank, Innovatiefonds
-      Noord-Holland, NATO Innovation Fund) that the ICP may exclude.
+* [ ] Zaki to eyeball the new top 30. Open point: 49 firms still tie at 95.
+* [x] Public / government funds, 1 Dec 2026: build_universe.py flags likely public funds
+      (development banks, regional agencies, state funds) from the PitchBook name,
+      description and "Other Investor Types" (Government, Sovereign Wealth). Patterns in
+      config.PUBLIC_FUND_*. Not auto-excluded: 34 firms sent to the Review tab (type
+      public_fund, reason "possible public fund", decision exclude / keep). On the next
+      run, exclude -> status excluded, reason "public fund"; keep -> unchanged.
+      Of the 34: 4 Tier A (ISB Rheinland-Pfalz, Innovatiefonds Noord-Holland, NATO
+      Innovation Fund, Seed Capital Bizkaia), 3 Tier B, 27 Tier C.
+      Tiers unchanged until decisions are made: A 71 / B 177 / C 770.
+      Only PitchBook rows are checked (manual accounts have no description).
+* [ ] Zaki to decide the 34 public_fund items in Review, then run
+      build_universe.py and score.py.
 
 ## Step 3: Weekly signal monitor (monitor.py + sources/)
 For each source: fetch, keyword filter, dedupe against Signals.source_url,
