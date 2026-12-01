@@ -186,5 +186,8 @@ and name_drop_used. Adjust scoring weights and copy.
 
 ## Housekeeping
 * Replace the connection-test monitor.py before running it again (it writes to Accounts).
+* [x] 1 Dec 2026: GitHub repo made private; Monday schedule in monitor.yml switched off
+      (manual "Run workflow" button kept). Step 3: uncomment the schedule once the real
+      monitor.py runs locally end to end.
 * Commit project files: CLAUDE.md, PLAN.md, requirements.txt, monitor.yml and code.
   Never commit .env, service-account.json, .venv or data/.

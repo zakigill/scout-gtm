@@ -41,7 +41,7 @@ Full detail in docs/scout-context.md, section 2. For the code:
 * Mac. Project folder: `~/Developer/scout-gtm`. Python virtual environment in `.venv`
   (activate with `source .venv/bin/activate`).
 * Packages are listed in `requirements.txt`. Add any new package there.
-* Scheduled runs: GitHub Actions, `.github/workflows/monitor.yml` (Mondays 07:00 UTC,
+* Scheduled runs: GitHub Actions, `.github/workflows/monitor.yml` (Mondays 07:00 UTC, schedule switched OFF until step 3,
   plus a manual "Run workflow" button).
 * Secrets: `.env` locally, GitHub Actions secrets in the cloud. Keys: ANTHROPIC_API_KEY,
   COMPANIES_HOUSE_API_KEY, GOOGLE_SHEET_ID, GOOGLE_APPLICATION_CREDENTIALS
