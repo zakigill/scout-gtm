@@ -38,6 +38,10 @@ and re-running the script changes nothing.
 * [x] DECIDED 1 Dec 2026: add Italy and Spain from Southern Europe (not Portugal, Greece etc.).
       Adds ~120 PitchBook firms (Italy 30, Spain 90) + the 5 Italian Fund II firms (20 people).
       To build: config.EXTRA_COUNTRIES = ["Italy", "Spain"], re-run step 1 and scoring.
+      BUILT 1 Dec 2026: 120 firms added (Italy 30, Spain 90); 22 People linked at 7 Italian
+      firms (the 5 Fund II firms plus Deep Ocean Capital and Maia Ventures from the T1
+      drafts). Italy/Spain score the same geography points as the rest of Europe.
+      Tiers now A 71 / B 177 / C 770 (thresholds unchanged).
 * [ ] LinkedIn export import (waiting for the download).
 * [x] Acquired/Merged variants: any status containing "acquired"/"merged" is dropped
       (0 firms removed: the 5 "Operating Subsidiary" ones were already out).
