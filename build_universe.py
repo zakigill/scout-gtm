@@ -14,6 +14,7 @@ from collections import Counter
 import pandas as pd
 
 import config
+import review
 import sheet
 from matching import domain_from_email, match_firm, normalise_domain, normalise_name
 
@@ -52,7 +53,7 @@ def is_in_icp(row):
     if row["HQ Global Sub Region"] not in config.REGIONS:
         return False
     status = row["Investor Status"] if isinstance(row["Investor Status"], str) else ""
-    return not status.startswith(tuple(config.DEAD_STATUSES))
+    return not any(word in status.lower() for word in config.DEAD_STATUS_WORDS)
 
 
 def clean(value):
@@ -120,16 +121,38 @@ def load_exclusions():
     ]
 
 
-def exclusion_for(account, exclusions):
-    """Return excluded_reason text, or '' if the firm is not excluded."""
+def exclusion_for(account, exclusions, decided=None, pending=None):
+    """Return excluded_reason text, or '' if the firm is not excluded.
+
+    decided: {review_id: Review row} with Zaki's decisions on possible matches.
+    pending: list that collects new Review items for unsure matches.
+    """
     status, rec = match_firm(account["firm_name"], account["website_domain"], exclusions)
     if status == "matched":
         return rec["reason"]
-    if status == "needs_review":
-        # Unsure: keep it out of outreach until Zaki confirms. Contacting a customer
-        # or Francesca's pipeline by mistake costs more than skipping one prospect.
-        return f"review: possible match to {rec['firm_name']} ({rec['reason']})"
-    return ""
+    if status != "needs_review":
+        return ""
+
+    rid = review.review_id(review.EXCLUSION_MATCH, account["firm_name"], rec["firm_name"])
+    decision = (decided or {}).get(rid, {}).get("decision", "")
+    if decision == "same as possible match":
+        return rec["reason"]
+    if decision == "approve as new firm":
+        return ""
+    if decision == "not a VC":
+        return "not a VC"
+    # Undecided or "ignore": keep it out of outreach. Contacting a customer or
+    # Francesca's pipeline by mistake costs more than skipping one prospect.
+    if pending is not None and not decision:
+        pending.append({
+            "type": review.EXCLUSION_MATCH,
+            "firm_name": account["firm_name"],
+            "account_id": account["account_id"],
+            "possible_match": rec["firm_name"],
+            "reason": f"Name close to an Exclusions row ({rec['reason']})",
+            "source_link": "Exclusions tab",
+        })
+    return f"review: possible match to {rec['firm_name']} ({rec['reason']})"
 
 
 def same(a, b):
@@ -151,13 +174,17 @@ def main():
     print(f"PitchBook firms: {len(df)}; in ICP (VC, {', '.join(config.REGIONS)}, alive): {len(in_icp)}")
 
     exclusions = load_exclusions()
+    if not args.dry_run:
+        review.ensure_tab()
+    decided = review.decisions(review.EXCLUSION_MATCH) if _tab_exists() else {}
+    pending = []
     header, existing_rows = sheet.read_tab("Accounts")
     existing = {r["account_id"]: r for r in existing_rows}
     print(f"Exclusions rows: {len(exclusions)}; Accounts rows already in Sheet: {len(existing)}")
 
     seed_ids = set()
     created, updated = 0, 0
-    review = []
+    unsure = []
     for _, pb_row in in_icp.iterrows():
         new = account_from_pitchbook(pb_row)
         acc_id = new["account_id"]
@@ -174,12 +201,12 @@ def main():
         if not row.get("website_domain"):
             row["website_domain"] = new["website_domain"]
 
-        excluded_reason = exclusion_for(row, exclusions)
+        excluded_reason = exclusion_for(row, exclusions, decided, pending)
         row["excluded_reason"] = excluded_reason
         if excluded_reason:
             row["status"] = "excluded"
             if excluded_reason.startswith("review:"):
-                review.append((row["firm_name"], excluded_reason))
+                unsure.append((row["firm_name"], excluded_reason))
         elif current and current.get("status") and current["status"] != "excluded" \
                 and str(current.get("signal_count") or 0) not in ("", "0"):
             # A real signal from the monitor beats the October snapshot.
@@ -197,7 +224,9 @@ def main():
             existing[acc_id] = row
             updated += 1
 
-    untouched = [r for k, r in existing.items() if k not in seed_ids]
+    # PitchBook rows the current filter no longer keeps (manual accounts don't count).
+    untouched = [r for k, r in existing.items()
+                 if k not in seed_ids and k.startswith("pb_")]
     final_rows = list(existing.values())
 
     counts = Counter(r["status"] for r in final_rows if r["account_id"] in seed_ids)
@@ -207,22 +236,31 @@ def main():
     reasons = Counter(r["excluded_reason"].split(":")[0] for r in final_rows
                       if r.get("excluded_reason"))
     print("Excluded by reason:", dict(reasons))
-    if review:
-        print(f"\nUnsure exclusion matches ({len(review)}), please check:")
-        for name, reason in sorted(review):
+    if unsure:
+        print(f"\nUnsure exclusion matches ({len(unsure)}), please check:")
+        for name, reason in sorted(unsure):
             print(f"  {name:40} -> {reason}")
     if untouched:
         print(f"\nRows in Accounts not in the current seed filter (left as they are): {len(untouched)}")
 
     print(f"\nNew rows: {created}; changed rows: {updated}; unchanged: "
           f"{len(seed_ids) - created - updated}")
+    applied = [rid for rid, r in decided.items() if not r.get("decided_at")]
+    added = review.add_items(pending, dry_run=args.dry_run)
+    print(f"Review tab: {added} new item(s) added, {len(applied)} decision(s) applied")
+
     if args.dry_run:
         print("Dry run: nothing written.")
     elif created or updated:
         sheet.write_tab("Accounts", header, final_rows)
         print("Accounts tab written.")
     else:
-        print("Nothing changed; Sheet not touched.")
+        print("Nothing changed; Accounts not touched.")
+    review.mark_applied(applied, dry_run=args.dry_run)
+
+
+def _tab_exists():
+    return review.TAB in [ws.title for ws in sheet.spreadsheet().worksheets()]
 
 
 if __name__ == "__main__":

@@ -55,7 +55,7 @@ Full detail in docs/scout-context.md, section 2. For the code:
 
 ## System of record: Google Sheet "scout-gtm"
 
-Sheet ID comes from GOOGLE_SHEET_ID. Four working tabs plus Exclusions (described under Data files). Always address tabs by name, never by
+Sheet ID comes from GOOGLE_SHEET_ID. Four working tabs, plus Review (below) and Exclusions (described under Data files). Always address tabs by name, never by
 position (`.sheet1` is wrong). Header row is row 1; data starts row 2.
 
 **Accounts** (one row per firm, the company universe; includes firms not raising now)
@@ -79,6 +79,23 @@ name_drop_firms, t1_draft, t1_approved, owner, notes
 touch_id, date, person_id, account_id, channel, touch_type, message_text, opener_type,
 name_drop_used, outcome, sent_by
 
+**Review** (one row per thing a script was unsure about; Zaki picks the decision)
+review_id, created, type, firm_name, account_id, possible_match, reason, source_link,
+decision, decided_at
+* All code goes through `review.py`. review_id is a hash of type + firm_name +
+  possible_match, so re-runs never ask the same question twice.
+* Every script that meets an unsure match writes it here instead of guessing, and reads
+  the decisions on its next run and applies them. decided_at is stamped by the script
+  when it applies the decision (blank decided_at + a decision = not applied yet).
+* type exclusion_match (build_universe.py: firm name close to an Exclusions row; the
+  account is held as excluded with reason "review: ..." until decided):
+  same as possible match -> excluded with that Exclusions row's reason;
+  approve as new firm -> released, status from PitchBook; not a VC -> excluded, reason
+  "not a VC"; ignore -> stays held, not asked again.
+* type firm_match (import_prior.py, later monitor.py: a firm may already be in Accounts):
+  same as possible match -> linked to that account_id; approve as new firm -> new
+  account created; not a VC / ignore -> not added.
+
 ### Fixed vocabularies (the Sheet enforces these as dropdowns; use exactly these values)
 
 * status: raising_now, likely_raising_soon, not_raising, excluded
@@ -95,6 +112,8 @@ name_drop_used, outcome, sent_by
 * outcome: no_response, positive, neutral, negative, meeting_booked
 * yes/no fields: most_likely_fundraising, needs_enrichment (lowercase yes / no)
 * t1_approved: checkbox (TRUE / FALSE)
+* Review type: exclusion_match, firm_match. Review decision: approve as new firm,
+  same as possible match, not a VC, ignore
 
 ### Outreach history and re-contact rules
 
@@ -109,6 +128,10 @@ name_drop_used, outcome, sent_by
 * account_id: `pb_<PitchBook Investor ID>` for seed firms (e.g. pb_56355-94);
   `ac_<8-char hash of website_domain or normalised name>` for firms found later.
   Every other tab links to account_id, never to the firm name.
+* The Accounts universe is NOT a whitelist. The PitchBook seed is a starting point only. A clear
+  VC fund signal for a firm not yet in Accounts must ADD that firm (after a quick website check):
+  first_source = the signal's source, needs_enrichment = yes, scored like any other account.
+  Only signals where it is unclear whether the firm is a VC go to needs_review.
 * Matching a signal to a firm: website domain first, then normalised name (lowercase, strip
   punctuation and words like ventures, capital, partners, vc, llp, ltd, gmbh, fund I/II/III).
   Exact match: matched. No match: create the account (needs_enrichment = yes), match_status
@@ -187,6 +210,8 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
 
 * `config.py`: regions, scoring weights, thresholds, model names. No secrets.
 * `sheet.py`: all Google Sheet reads and writes (by tab name).
+* `matching.py`: the ONE place that decides matched / new_account / needs_review for a firm
+  (domain first, then normalised name). Used by build_universe.py and monitor.py alike.
 * `build_universe.py`: step 1. `score.py`: step 2. `monitor.py`: step 3.
 * `sources/`: one module per signal source (companies_house.py, rss.py, sec_form_d.py ...).
 

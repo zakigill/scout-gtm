@@ -38,6 +38,9 @@ and re-running the script changes nothing.
 * [ ] Decide: include Southern Europe? 5 Italian firms (20 people) on the Fund II list
       are skipped because they are outside config.REGIONS.
 * [ ] LinkedIn export import (waiting for the download).
+* [x] Acquired/Merged variants: any status containing "acquired"/"merged" is dropped
+      (0 firms removed: the 5 "Operating Subsidiary" ones were already out).
+* [x] Review tab added (review.py): 7 exclusion_match + 2 firm_match items waiting.
 
 Also in step 1: import prior outreach so nobody is contacted twice.
 * LinkedIn export (`~/Documents/Scout/08 LinkedIn Export/`, when downloaded): invitations,
@@ -70,6 +73,13 @@ These weights are a starting point; tune them after the first review of the top 
 
 Done when: every non-excluded account has scores and a tier, and Zaki has eyeballed
 the top 30 and agreed (or the weights were adjusted).
+
+* [x] score.py written and run 1 Dec 2026: 900 scored, A 218 / B 0 / C 682.
+      IR points come from People titles (investor relations, fundraising, ...), not
+      role_bucket: the imported buckets tag ops people as IR. 6 firms have them.
+* [ ] With no signals yet, A = "PitchBook shows an open fund" and 212 firms tie at 70.
+      Needs a tie-breaker or staleness rule (65 Tier A firms last closed a fund 5+ years
+      ago). Waiting for Zaki's review.
 
 ## Step 3: Weekly signal monitor (monitor.py + sources/)
 For each source: fetch, keyword filter, dedupe against Signals.source_url,

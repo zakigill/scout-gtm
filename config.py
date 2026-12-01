@@ -20,8 +20,10 @@ REGIONS = ["Western Europe", "Northern Europe"]
 
 INVESTOR_TYPES = ["Venture Capital"]  # PitchBook "Primary Investor Type"
 
-# Firms whose PitchBook "Investor Status" starts with one of these are dropped.
-DEAD_STATUSES = ["Out of Business", "Acquired/Merged"]
+# Firms whose PitchBook "Investor Status" contains any of these words (any case) are
+# dropped. Covers "Acquired/Merged", "Acquired/Merged (Operating Subsidiary)" and any
+# future wording PitchBook uses.
+DEAD_STATUS_WORDS = ["out of business", "acquired", "merged"]
 
 # A VC fund is usually raised every ~3 years, so a firm whose last fund closed
 # 2.5 to 3.5 years ago is probably about to raise the next one.
@@ -48,3 +50,40 @@ RECONTACT_COOLDOWN_DAYS = 90
 
 MODEL_EXTRACT = "claude-haiku-5-5"
 MODEL_DRAFT = "claude-sonnet-5-5"
+
+# --- Scoring (step 2) ------------------------------------------------------
+# Starting weights from PLAN.md; tune after Zaki reviews the top 30.
+
+# Fit (max 50)
+FIT_FUND_II_PLUS = 25        # raising Fund II or later
+FIT_FUND_I = 15              # raising Fund I
+FIT_GEO_EUROPE = 15          # Western or Northern Europe, all countries equal
+FIT_GEO_US = 5
+FIT_IR_STAFF = 10            # IR / fundraising person on the team
+
+# Timing (max 50)
+TIMING_CLOSE_0_6_MONTHS = 50   # first or second close announced in the last 6 months
+TIMING_CLOSE_6_12_MONTHS = 25  # ... 6 to 12 months ago
+TIMING_FUND_OPEN = 30          # fund open, no close announced yet
+TIMING_LIKELY_SOON = 5         # "overdue but not yet raising": little urgency
+
+# Tiers. Anything not A and below TIER_B_MIN_TOTAL is C.
+TIER_A_MIN_TOTAL = 70
+TIER_A_MIN_TIMING = 30
+TIER_B_MIN_TOTAL = 50
+
+# Countries for accounts without a PitchBook sub-region (manual / signal-found firms).
+EUROPE_COUNTRIES = {
+    # PitchBook "Western Europe"
+    "United Kingdom", "Germany", "Netherlands", "France", "Switzerland", "Belgium",
+    "Luxembourg", "Ireland", "Austria", "Monaco", "Liechtenstein",
+    # PitchBook "Northern Europe"
+    "Sweden", "Denmark", "Finland", "Norway", "Iceland", "Estonia", "Latvia", "Lithuania",
+}
+US_COUNTRIES = {"United States", "USA", "US"}
+
+# Words in a person's title that mean IR / fundraising staff. Titles, not role_bucket:
+# the imported role buckets also tag operations people as IR.
+IR_TITLE_WORDS = ["investor relations", "fundraising", "fund raising", "capital raising",
+                  "capital raiser", "capital formation", "lp relations"]
+IR_TITLE_ABBREVIATIONS = ["IR"]  # matched as a whole word, case-sensitive

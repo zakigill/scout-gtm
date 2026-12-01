@@ -20,6 +20,7 @@ from pathlib import Path
 import pandas as pd
 
 import config
+import review
 import sheet
 from build_universe import (TODAY, exclusion_for, is_in_icp, load_exclusions,
                             load_pitchbook, same)
@@ -173,7 +174,9 @@ def main():
 
     # 1. Firms: link each listed firm to an account, creating missing ones.
     firm_to_account = {}  # listed firm name -> account_id
-    added, review, skipped = [], [], []
+    added, unsure, skipped = [], [], []
+    decided = review.decisions(review.FIRM_MATCH)
+    pending, applied = [], []
     for firm in firms_from_lists():
         if firm["name"] in firm_to_account:
             continue
@@ -182,9 +185,29 @@ def main():
             firm_to_account[firm["name"]] = rec["account_id"]
             continue
         if status == "needs_review":
-            review.append(f'{firm["name"]} ({firm["source"]}) ~ {rec["firm_name"]}')
-            firm_to_account[firm["name"]] = None
-            continue
+            rid = review.review_id(review.FIRM_MATCH, firm["name"], rec["firm_name"])
+            decision = decided.get(rid, {}).get("decision", "")
+            if decision and not decided[rid].get("decided_at"):
+                applied.append(rid)
+            if decision == "same as possible match":
+                firm_to_account[firm["name"]] = rec["account_id"]
+                continue
+            if decision != "approve as new firm":
+                # Undecided, "not a VC" or "ignore": do not add it.
+                if not decision:
+                    unsure.append(f'{firm["name"]} ({firm["source"]}) ~ {rec["firm_name"]}')
+                    pending.append({
+                        "type": review.FIRM_MATCH,
+                        "firm_name": firm["name"],
+                        "account_id": rec["account_id"],
+                        "possible_match": rec["firm_name"],
+                        "reason": f"Firm from {firm['source']} has a name close to an "
+                                  f"existing account; not added until decided",
+                        "source_link": firm["source"],
+                    })
+                firm_to_account[firm["name"]] = None
+                continue
+            # "approve as new firm": fall through and create it below.
         # Only an exact match counts here: a loose one must not block a real firm.
         pb_status, pb_rec = match_firm(firm["name"], "", dropped)
         if pb_status == "matched":
@@ -237,9 +260,11 @@ def main():
     for a in added:
         print(f'  + {a["firm_name"]:38} {a["account_id"]}  status={a["status"] or "(unknown)"}'
               f'{"  excluded: " + a["excluded_reason"] if a["excluded_reason"] else ""}')
-    if review:
-        print(f"\nUnsure firm matches, not added ({len(review)}):")
-        print("\n".join("  ? " + r for r in review))
+    if unsure:
+        print(f"\nUnsure firm matches, sent to the Review tab ({len(unsure)}):")
+        print("\n".join("  ? " + r for r in unsure))
+    new_items = review.add_items(pending, dry_run=args.dry_run)
+    print(f"Review tab: {new_items} new item(s) added, {len(applied)} decision(s) applied")
     if skipped:
         print(f"\nIn PitchBook but filtered out by step 1, not added ({len(skipped)}):")
         print("\n".join("  - " + s for s in skipped))
@@ -260,7 +285,8 @@ def main():
         sheet.write_tab("People", ppl_header, list(by_id.values()))
         print("People tab written.")
     if not (added or new_people or changed_people):
-        print("\nNothing changed; Sheet not touched.")
+        print("\nNothing changed; Accounts and People not touched.")
+    review.mark_applied(applied)
 
 
 if __name__ == "__main__":

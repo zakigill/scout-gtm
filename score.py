@@ -1,0 +1,201 @@
+"""Step 2: score every account and give it a tier. Rules only, no AI.
+
+Run:  python score.py            (writes scores and tiers to Accounts)
+      python score.py --dry-run  (prints results, writes nothing)
+
+Reads Accounts, Signals and People. Writes only fit_score, timing_score, total_score,
+tier (and last_updated on rows whose scores changed). Weights live in config.py.
+Unknown values score 0, never guessed. Timing decays, so re-run weekly.
+"""
+
+import argparse
+import datetime
+import re
+from collections import Counter
+
+import config
+import sheet
+from build_universe import same
+
+TODAY = datetime.date.today()
+SCORE_FIELDS = ["fit_score", "timing_score", "total_score", "tier"]
+CLOSE_TRIGGERS = {"first_close", "second_close"}
+FUND_EVENTS = {"fund_launch", "new_vehicle", "first_close", "second_close", "final_close"}
+ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8,
+         "ix": 9, "x": 10}
+
+
+def number(value):
+    """Sheet value -> float, or None when blank / not a number."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def fund_number_from_text(value):
+    """'2', 'II', 'Fund III' -> 2, 2, 3; anything else -> None."""
+    text = str(value or "").strip().lower()
+    if not text:
+        return None
+    if number(text) is not None:
+        return int(float(text))
+    last = text.split()[-1]
+    return ROMAN.get(last)
+
+
+def signals_by_account():
+    """Usable signals per account, newest first. needs_review signals are not trusted."""
+    _, rows = sheet.read_tab("Signals")
+    out = {}
+    for s in rows:
+        if s.get("match_status") == "needs_review" or not s.get("account_id"):
+            continue
+        out.setdefault(s["account_id"], []).append(s)
+    for sigs in out.values():
+        sigs.sort(key=lambda s: str(s.get("event_date") or ""), reverse=True)
+    return out
+
+
+def accounts_with_ir_staff():
+    _, people = sheet.read_tab("People")
+    ids = set()
+    for p in people:
+        title = str(p.get("title") or "")
+        if any(w in title.lower() for w in config.IR_TITLE_WORDS) or any(
+                re.search(rf"\b{a}\b", title) for a in config.IR_TITLE_ABBREVIATIONS):
+            ids.add(p["account_id"])
+    return ids
+
+
+def fund_number(account, signals):
+    """The fund being raised: newest signal that states it, else funds_closed + 1
+    when PitchBook shows a fund open. Otherwise unknown (None)."""
+    for s in signals:
+        n = fund_number_from_text(s.get("fund_number"))
+        if n:
+            return n
+    open_funds, closed = number(account.get("open_funds")), number(account.get("funds_closed"))
+    if open_funds and open_funds >= 1 and closed is not None:
+        return int(closed) + 1
+    return None
+
+
+def fit_score(account, signals, ir_accounts):
+    score = 0
+    n = fund_number(account, signals)
+    if n is not None:
+        score += config.FIT_FUND_II_PLUS if n >= 2 else config.FIT_FUND_I
+
+    country = account.get("hq_country", "")
+    if account.get("sub_region") in config.REGIONS or country in config.EUROPE_COUNTRIES:
+        score += config.FIT_GEO_EUROPE
+    elif country in config.US_COUNTRIES:
+        score += config.FIT_GEO_US
+
+    if account["account_id"] in ir_accounts:
+        score += config.FIT_IR_STAFF
+    return score
+
+
+def months_ago(iso_date):
+    try:
+        return (TODAY - datetime.date.fromisoformat(str(iso_date)[:10])).days / 30.44
+    except ValueError:
+        return None
+
+
+def timing_score(account, signals):
+    """Returns (score, final_closed). most_likely_fundraising deliberately scores 0."""
+    fund_events = [s for s in signals if s.get("trigger_type") in FUND_EVENTS]
+    if fund_events and fund_events[0]["trigger_type"] == "final_close":
+        return 0, True  # raise finished; the next fund is years away
+
+    closes = [s for s in fund_events if s["trigger_type"] in CLOSE_TRIGGERS]
+    if closes:
+        age = months_ago(closes[0].get("event_date"))
+        if age is not None and age <= 6:
+            return config.TIMING_CLOSE_0_6_MONTHS, False
+        if age is not None and age <= 12:
+            return config.TIMING_CLOSE_6_12_MONTHS, False
+        return 0, False
+
+    open_funds = number(account.get("open_funds"))
+    if (open_funds and open_funds >= 1) or account.get("status") == "raising_now":
+        return config.TIMING_FUND_OPEN, False
+    if account.get("status") == "likely_raising_soon":
+        return config.TIMING_LIKELY_SOON, False
+    return 0, False
+
+
+def tier_for(total, timing):
+    if total >= config.TIER_A_MIN_TOTAL and timing >= config.TIER_A_MIN_TIMING:
+        return "A"
+    if total >= config.TIER_B_MIN_TOTAL:
+        return "B"
+    return "C"
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    header, accounts = sheet.read_tab("Accounts")
+    signals = signals_by_account()
+    ir_accounts = accounts_with_ir_staff()
+
+    changed = 0
+    final_closed = 0
+    for acc in accounts:
+        before = {f: acc.get(f, "") for f in SCORE_FIELDS}
+        if acc.get("status") == "excluded":
+            new = {f: "" for f in SCORE_FIELDS}  # excluded rows get no scores or tier
+        else:
+            sigs = signals.get(acc["account_id"], [])
+            fit = fit_score(acc, sigs, ir_accounts)
+            timing, is_final = timing_score(acc, sigs)
+            total = fit + timing
+            final_closed += is_final
+            new = {"fit_score": fit, "timing_score": timing, "total_score": total,
+                   "tier": "" if is_final else tier_for(total, timing)}
+        if any(not same(before[f], new[f]) for f in SCORE_FIELDS):
+            acc.update(new)
+            acc["last_updated"] = TODAY.isoformat()
+            changed += 1
+
+    scored = [a for a in accounts if a.get("status") != "excluded"]
+    tiers = Counter(a["tier"] or "(none)" for a in scored)
+    print(f"Accounts: {len(accounts)}; scored: {len(scored)}; "
+          f"excluded (no score): {len(accounts) - len(scored)}")
+    print(f"Signals used: {sum(len(s) for s in signals.values())}; "
+          f"firms with IR staff: {len(ir_accounts)}; final-closed (no tier): {final_closed}")
+    print("\nTier counts:")
+    for t in ["A", "B", "C", "(none)"]:
+        print(f"  {t:7} {tiers.get(t, 0)}")
+    print("\nScore spread (total -> firms):",
+          dict(sorted(Counter(a["total_score"] for a in scored).items(), reverse=True)))
+
+    top = sorted((a for a in scored if a["tier"] == "A"),
+                 key=lambda a: (-a["total_score"], -a["timing_score"], a["firm_name"].lower()))
+    print(f"\nTop 30 Tier A (of {len(top)}):")
+    print(f'  {"#":>2}  {"firm":34} {"country":15} {"fund":>4} {"fit":>4} {"timing":>6} '
+          f'{"total":>5}  last close')
+    for i, a in enumerate(top[:30], 1):
+        n = fund_number(a, signals.get(a["account_id"], []))
+        print(f'  {i:>2}  {a["firm_name"][:34]:34} {a["hq_country"][:15]:15} '
+              f'{n or "?":>4} {a["fit_score"]:>4} {a["timing_score"]:>6} {a["total_score"]:>5}  '
+              f'{a.get("last_closed_fund_name", "")[:30]} {a.get("last_closed_fund_close_date", "")}')
+
+    print(f"\nRows with changed scores: {changed}")
+    if args.dry_run:
+        print("Dry run: nothing written.")
+    elif changed:
+        sheet.write_tab("Accounts", header, accounts)
+        print("Accounts tab written.")
+    else:
+        print("Nothing changed; Sheet not touched.")
+
+
+if __name__ == "__main__":
+    main()
