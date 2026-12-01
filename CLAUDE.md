@@ -25,7 +25,8 @@ Owner: Zaki (Scout). Technical background but has not coded in years:
 
 Full detail in docs/scout-context.md, section 2. For the code:
 * VC firms only. Drop advisory boutiques, banks, holdings, closed municipal/public funds and PE.
-* Geography: Western Europe including the Nordics, all countries weighted equally.
+* Geography: Western Europe including the Nordics, plus Italy and Spain (the only Southern
+  European countries in scope, decided 1 Dec 2026), all weighted equally.
   US funds are in scope but rank below Western Europe (not in the seed data yet).
 * Fund II and above is ideal; Fund I is slightly weaker but still in ICP.
   No fund size exclusion. Never drop large managers for size.
@@ -63,7 +64,8 @@ account_id, firm_name, website_domain, hq_country, sub_region, status, tier, tot
 fit_score, timing_score, open_funds, funds_closed, last_closed_fund_name,
 last_closed_fund_close_date, last_closed_fund_size_m, median_fund_size_m,
 most_likely_fundraising, stage_focus, sector_focus, investment_professionals, first_source,
-latest_signal_date, signal_count, needs_enrichment, excluded_reason, last_updated
+latest_signal_date, signal_count, needs_enrichment, excluded_reason, last_updated,
+investments_12m, score_flags
 
 **Signals** (one row per event; append only, never overwrite)
 signal_id, account_id, firm_name_raw, match_status, source_type, source_name, source_url,
@@ -110,6 +112,7 @@ decision, decided_at
   not_interested, do_not_contact
 * touch channel: linkedin, email. touch_type: invite, t1, t2, t3, reply_in, reply_out
 * outcome: no_response, positive, neutral, negative, meeting_booked
+* score_flags: blank or verify (fund open in PitchBook but last close 5+ years ago)
 * yes/no fields: most_likely_fundraising, needs_enrichment (lowercase yes / no)
 * t1_approved: checkbox (TRUE / FALSE)
 * Review type: exclusion_match, firm_match. Review decision: approve as new firm,

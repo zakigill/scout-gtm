@@ -35,8 +35,9 @@ and re-running the script changes nothing.
       website_domain comes from PitchBook HQ Email (the Website column is empty).
 * [x] import_prior.py written and run 1 Dec 2026: 147 People (fund2_people + T1 drafts),
       11 manual accounts added. Re-run changes nothing.
-* [ ] Decide: include Southern Europe? 5 Italian firms (20 people) on the Fund II list
-      are skipped because they are outside config.REGIONS.
+* [x] DECIDED 1 Dec 2026: add Italy and Spain from Southern Europe (not Portugal, Greece etc.).
+      Adds ~120 PitchBook firms (Italy 30, Spain 90) + the 5 Italian Fund II firms (20 people).
+      To build: config.EXTRA_COUNTRIES = ["Italy", "Spain"], re-run step 1 and scoring.
 * [ ] LinkedIn export import (waiting for the download).
 * [x] Acquired/Merged variants: any status containing "acquired"/"merged" is dropped
       (0 firms removed: the 5 "Operating Subsidiary" ones were already out).
@@ -68,7 +69,8 @@ Timing (max 50):
 
 Unknown values score 0, never guessed. Timing decays, so scores are recomputed weekly.
 
-Tiers: A = total 70+ and timing 30+; B = 50 to 69; C = below 50. Excluded rows get no tier.
+Tiers (original): A = total 70+ and timing 30+; B = 50 to 69; C = below 50.
+(Superseded 1 Dec 2026, see the decision below.) Excluded rows get no tier.
 These weights are a starting point; tune them after the first review of the top 30.
 
 Done when: every non-excluded account has scores and a tier, and Zaki has eyeballed
@@ -77,9 +79,19 @@ the top 30 and agreed (or the weights were adjusted).
 * [x] score.py written and run 1 Dec 2026: 900 scored, A 218 / B 0 / C 682.
       IR points come from People titles (investor relations, fundraising, ...), not
       role_bucket: the imported buckets tag ops people as IR. 6 firms have them.
-* [ ] With no signals yet, A = "PitchBook shows an open fund" and 212 firms tie at 70.
-      Needs a tie-breaker or staleness rule (65 Tier A firms last closed a fund 5+ years
-      ago). Waiting for Zaki's review.
+* [x] Decision 1 Dec 2026 (Zaki): with no signals, 212 firms tied at 70, so added
+      tie-breakers (weights in config.py, TB_*):
+      * fit +10 if PitchBook "Investments in the last 12 months" > 0 (Accounts.investments_12m)
+      * fit +5 if # of Investment Professionals >= 3
+      * timing +10 if a fund is open and the last fund closed 2 to 4 years ago
+      * timing -15 and score_flags = verify if a fund is open but the last close was 5+
+        years ago (65 firms; they can no longer reach Tier A)
+      Tier thresholds re-set so A is roughly the top 60 to 80 and B the next 100 to 150:
+      A = total 90+ and timing 30+ (was 70+), B = 70 to 89 (was 50 to 69), C below 70.
+      Result: A 59, B 144, C 697. Accounts gained two columns: investments_12m, score_flags.
+* [ ] Zaki to eyeball the new top 30. Open points: 49 firms still tie at 95; some Tier A
+      are public / regional funds (Investitions- und Strukturbank, Innovatiefonds
+      Noord-Holland, NATO Innovation Fund) that the ICP may exclude.
 
 ## Step 3: Weekly signal monitor (monitor.py + sources/)
 For each source: fetch, keyword filter, dedupe against Signals.source_url,
@@ -136,6 +148,10 @@ and name_drop_used. Adjust scoring weights and copy.
       Arrives by email to z.gill@hotmail.co.uk, usually within 24 hours; the download link
       expires after about 72 hours. Claude checks Hotmail on 2 and 3 Dec. When it lands:
       download, unzip into ~/Documents/Scout/08 LinkedIn Export/, then run the step 1 import.
+* [ ] Zaki to review the scoring system by hand: read the rules and weights in config.py /
+      score.py, check them against his own judgement of which firms are best to contact,
+      spot-check a sample of A, B and C firms ("would I agree with this tier?"), and
+      decide what to change. Revisit again once real reply data exists (step 6).
 * [ ] US VC expansion (research first, then add to the universe):
       * Test the hypothesis: US VC funds raise heavily from endowments and foundations, so
         Scout's endowment coverage could be the hook. Check how many endowments, foundations

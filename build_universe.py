@@ -25,7 +25,7 @@ SEED_FIELDS = [
     "firm_name", "hq_country", "sub_region", "open_funds", "funds_closed",
     "last_closed_fund_name", "last_closed_fund_close_date", "last_closed_fund_size_m",
     "median_fund_size_m", "most_likely_fundraising", "stage_focus", "sector_focus",
-    "investment_professionals",
+    "investment_professionals", "investments_12m",
 ]
 # Columns set only when a row is first created. Later steps (scoring, the signal
 # monitor, enrichment) own them afterwards, so a re-run must not reset them.
@@ -108,6 +108,7 @@ def account_from_pitchbook(row):
         "stage_focus": clean(row["Preferred Investment Types"]),
         "sector_focus": clean(row["Preferred Verticals"]),
         "investment_professionals": to_number(row["# of Investment Professionals"]),
+        "investments_12m": to_number(row["Investments in the last 12 months"]),
     }
 
 

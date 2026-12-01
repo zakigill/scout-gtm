@@ -4,7 +4,7 @@ Run:  python score.py            (writes scores and tiers to Accounts)
       python score.py --dry-run  (prints results, writes nothing)
 
 Reads Accounts, Signals and People. Writes only fit_score, timing_score, total_score,
-tier (and last_updated on rows whose scores changed). Weights live in config.py.
+tier, score_flags (and last_updated on rows whose scores changed). Weights live in config.py.
 Unknown values score 0, never guessed. Timing decays, so re-run weekly.
 """
 
@@ -18,7 +18,7 @@ import sheet
 from build_universe import same
 
 TODAY = datetime.date.today()
-SCORE_FIELDS = ["fit_score", "timing_score", "total_score", "tier"]
+SCORE_FIELDS = ["fit_score", "timing_score", "total_score", "tier", "score_flags"]
 CLOSE_TRIGGERS = {"first_close", "second_close"}
 FUND_EVENTS = {"fund_launch", "new_vehicle", "first_close", "second_close", "final_close"}
 ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8,
@@ -95,7 +95,40 @@ def fit_score(account, signals, ir_accounts):
 
     if account["account_id"] in ir_accounts:
         score += config.FIT_IR_STAFF
+
+    # Tie-breakers: an actively investing firm with a real team.
+    investments = number(account.get("investments_12m"))
+    if investments and investments > 0:
+        score += config.TB_INVESTED_LAST_12M
+    team = number(account.get("investment_professionals"))
+    if team is not None and team >= config.TB_TEAM_MIN:
+        score += config.TB_TEAM_SIZE
     return score
+
+
+def years_since_last_close(account):
+    try:
+        closed = datetime.date.fromisoformat(str(account.get("last_closed_fund_close_date"))[:10])
+    except ValueError:
+        return None
+    return (TODAY - closed).days / 365.25
+
+
+def open_fund_freshness(account):
+    """(timing adjustment, flag) for a PitchBook open fund, judged by the last close.
+
+    Funds come roughly every 3 years, so an open fund 2-4 years after the last close
+    is very likely a live raise; 5+ years after suggests PitchBook's "open" is stale.
+    """
+    open_funds = number(account.get("open_funds"))
+    age = years_since_last_close(account)
+    if not open_funds or open_funds < 1 or age is None:
+        return 0, ""
+    if age >= config.TB_STALE_MIN_YEARS:
+        return config.TB_OPEN_FUND_STALE, "verify"
+    if config.TB_FRESH_MIN_YEARS <= age <= config.TB_FRESH_MAX_YEARS:
+        return config.TB_OPEN_FUND_FRESH, ""
+    return 0, ""
 
 
 def months_ago(iso_date):
@@ -155,10 +188,13 @@ def main():
             sigs = signals.get(acc["account_id"], [])
             fit = fit_score(acc, sigs, ir_accounts)
             timing, is_final = timing_score(acc, sigs)
+            adjust, flag = (0, "") if is_final else open_fund_freshness(acc)
+            timing += adjust
             total = fit + timing
             final_closed += is_final
             new = {"fit_score": fit, "timing_score": timing, "total_score": total,
-                   "tier": "" if is_final else tier_for(total, timing)}
+                   "tier": "" if is_final else tier_for(total, timing),
+                   "score_flags": flag}
         if any(not same(before[f], new[f]) for f in SCORE_FIELDS):
             acc.update(new)
             acc["last_updated"] = TODAY.isoformat()
@@ -179,13 +215,16 @@ def main():
     top = sorted((a for a in scored if a["tier"] == "A"),
                  key=lambda a: (-a["total_score"], -a["timing_score"], a["firm_name"].lower()))
     print(f"\nTop 30 Tier A (of {len(top)}):")
-    print(f'  {"#":>2}  {"firm":34} {"country":15} {"fund":>4} {"fit":>4} {"timing":>6} '
-          f'{"total":>5}  last close')
+    print(f'  {"#":>2}  {"firm":32} {"country":14} {"fund":>4} {"fit":>4} {"timing":>6} '
+          f'{"total":>5} {"inv12m":>6} {"team":>4}  last close')
     for i, a in enumerate(top[:30], 1):
         n = fund_number(a, signals.get(a["account_id"], []))
-        print(f'  {i:>2}  {a["firm_name"][:34]:34} {a["hq_country"][:15]:15} '
-              f'{n or "?":>4} {a["fit_score"]:>4} {a["timing_score"]:>6} {a["total_score"]:>5}  '
-              f'{a.get("last_closed_fund_name", "")[:30]} {a.get("last_closed_fund_close_date", "")}')
+        print(f'  {i:>2}  {a["firm_name"][:32]:32} {a["hq_country"][:14]:14} '
+              f'{n or "?":>4} {a["fit_score"]:>4} {a["timing_score"]:>6} {a["total_score"]:>5} '
+              f'{str(a.get("investments_12m", "")):>6} {str(a.get("investment_professionals", "")):>4}  '
+              f'{a.get("last_closed_fund_close_date", "")}')
+    print(f"\nFlagged verify (open fund, last close {config.TB_STALE_MIN_YEARS}+ years ago): "
+          f'{sum(1 for a in scored if a.get("score_flags") == "verify")}')
 
     print(f"\nRows with changed scores: {changed}")
     if args.dry_run:

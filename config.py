@@ -68,9 +68,9 @@ TIMING_FUND_OPEN = 30          # fund open, no close announced yet
 TIMING_LIKELY_SOON = 5         # "overdue but not yet raising": little urgency
 
 # Tiers. Anything not A and below TIER_B_MIN_TOTAL is C.
-TIER_A_MIN_TOTAL = 70
+TIER_A_MIN_TOTAL = 90   # was 70; raised with the tie-breakers (1 Dec 2026)
 TIER_A_MIN_TIMING = 30
-TIER_B_MIN_TOTAL = 50
+TIER_B_MIN_TOTAL = 70   # was 50
 
 # Countries for accounts without a PitchBook sub-region (manual / signal-found firms).
 EUROPE_COUNTRIES = {
@@ -87,3 +87,14 @@ US_COUNTRIES = {"United States", "USA", "US"}
 IR_TITLE_WORDS = ["investor relations", "fundraising", "fund raising", "capital raising",
                   "capital raiser", "capital formation", "lp relations"]
 IR_TITLE_ABBREVIATIONS = ["IR"]  # matched as a whole word, case-sensitive
+
+# Tie-breakers (added 1 Dec 2026 after the first top-30 review: without signals,
+# 212 firms tied at 70). Activity and team size add to fit; how fresh the open fund
+# looks adjusts timing.
+TB_INVESTED_LAST_12M = 10          # fit: PitchBook "Investments in the last 12 months" > 0
+TB_TEAM_SIZE = 5                   # fit: # of Investment Professionals >= TB_TEAM_MIN
+TB_TEAM_MIN = 3
+TB_OPEN_FUND_FRESH = 10            # timing: fund open, last close 2 to 4 years ago
+TB_FRESH_MIN_YEARS, TB_FRESH_MAX_YEARS = 2, 4
+TB_OPEN_FUND_STALE = -15           # timing: fund open, last close 5+ years ago -> "verify"
+TB_STALE_MIN_YEARS = 5
