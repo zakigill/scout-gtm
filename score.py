@@ -52,8 +52,11 @@ def signals_by_account():
         if s.get("match_status") == "needs_review" or not s.get("account_id"):
             continue
         out.setdefault(s["account_id"], []).append(s)
+    # Newest first. On the same date a final close sorts after any other event, so
+    # outlets disagreeing about one event never knock a raising firm out of the tiers.
     for sigs in out.values():
-        sigs.sort(key=lambda s: str(s.get("event_date") or ""), reverse=True)
+        sigs.sort(key=lambda s: (str(s.get("event_date") or ""),
+                                 s.get("trigger_type") != "final_close"), reverse=True)
     return out
 
 
@@ -175,7 +178,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+    run(dry_run=args.dry_run)
 
+
+def run(dry_run=False, report=True):
+    """Score every account; returns {account_id: tier} after scoring.
+
+    report=False skips the long printout (monitor.py prints its own digest).
+    """
     header, accounts = sheet.read_tab("Accounts")
     signals = signals_by_account()
     ir_accounts = accounts_with_ir_staff()
@@ -203,6 +213,9 @@ def main():
             changed += 1
 
     scored = [a for a in accounts if a.get("status") != "excluded"]
+    if not report:
+        _write(header, accounts, changed, dry_run, quiet=True)
+        return {a["account_id"]: a.get("tier", "") for a in accounts}
     tiers = Counter(a["tier"] or "(none)" for a in scored)
     print(f"Accounts: {len(accounts)}; scored: {len(scored)}; "
           f"excluded (no score): {len(accounts) - len(scored)}")
@@ -228,14 +241,21 @@ def main():
     print(f"\nFlagged verify (open fund, last close {config.TB_STALE_MIN_YEARS}+ years ago): "
           f'{sum(1 for a in scored if a.get("score_flags") == "verify")}')
 
-    print(f"\nRows with changed scores: {changed}")
-    if args.dry_run:
-        print("Dry run: nothing written.")
+    _write(header, accounts, changed, dry_run)
+    return {a["account_id"]: a.get("tier", "") for a in accounts}
+
+
+def _write(header, accounts, changed, dry_run, quiet=False):
+    if dry_run:
+        message = "Dry run: nothing written."
     elif changed:
         sheet.write_tab("Accounts", header, accounts)
-        print("Accounts tab written.")
+        message = "Accounts tab written."
     else:
-        print("Nothing changed; Sheet not touched.")
+        message = "Nothing changed; Sheet not touched."
+    if not quiet:
+        print(f"\nRows with changed scores: {changed}")
+        print(message)
 
 
 if __name__ == "__main__":

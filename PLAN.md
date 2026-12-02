@@ -139,6 +139,67 @@ Signal handling:
 
 Done when: it runs locally end to end, then runs from GitHub Actions on schedule.
 
+Part A (2 Dec 2026): framework + Companies House + RSS.
+* [x] monitor.py: fetch -> keyword filter -> dedupe on Signals.source_url -> Haiku
+      (classify.py: JSON schema, "unsure" allowed, exact evidence quote that code checks
+      is really in the text) -> matching.py -> website check (website.py) before adding a
+      firm -> append Signals + update Accounts -> rescore (score.run) -> digest.
+      --dry-run fetches and classifies but writes nothing. --days N, --sources.
+* [x] Sources: sources/companies_house.py (new LPs, fund-like names), sources/rss.py
+      (Sifted, Tech.eu, Tech.eu "vc" tag, EU-Startups), sources/realdeals.py.
+      * Real Deals has NO feed: the Venture Views page is parsed. Its newest article is
+        dated 22 Aug 2024, so the column looks dormant; it yields nothing today.
+      * Sifted and Tech.eu feeds ignore paging and hold only their latest ~24 / ~20
+        stories (about 6 days / 1.5 days), so a weekly run misses part of Tech.eu's week.
+        Tech.eu's "vc" tag feed (VC fund news only) is added to cover it. EU-Startups
+        pages back fine. Option for later: run the news fetch daily.
+* [x] Classifier test: tests/test_classifier.py on 50 real hand-labelled headlines
+      (20 VC fund events, 12 startup rounds, 9 PE fund events, 9 PE deals / other news).
+      Two runs: category accuracy 94% and 90%; VC fund events precision 20/20 and 19/19,
+      recall 20/20 and 19/20; trigger type and firm name right on every VC event found.
+      Misses are harmless: PE funds called unsure, PE deals called PE fund events, and
+      once an unverifiable quote sent a real VC close to unsure (Review), not lost.
+      Cost about $0.014 per 50 items.
+* [x] Rules added after the first dry run (they are in monitor.py):
+      * Several outlets on one event: one signal per firm within 7 days; when outlets
+        disagree, the "still raising" reading wins over final_close (also in score.py
+        for same-day ties).
+      * Companies House names Haiku cannot place (12 of 15 in a week: PE, property,
+        family vehicles) are listed in the digest, not written or sent to Review.
+        Unsure NEWS items still go to Review.
+      * New firm PitchBook lists but step 1 dropped (e.g. CommerzVentures, a CVC) ->
+        Review, not added (check runs locally only; the PitchBook file is not on GitHub).
+      * New firm outside Europe (target countries) / US -> not written.
+      * Website check (website.py): only a site the ARTICLE links to (and whose home page
+        shows the firm name plus investor words) lets a new firm be added automatically.
+        Guessed domains (name + .com/.vc/...) are only a suggestion in Review: in testing
+        nauta.vc (a Brazilian adviser) and connection.de (a German consultancy) passed a
+        looser check. So new firms from Companies House always go to Review.
+      * Review decisions on needs_review signals (type firm_match) are applied on the
+        next run by appending a resolved copy; Signals stays append only.
+* [x] Final dry run 2 Dec 2026 (last 8 days, 101 news items + 23 registrations, Haiku
+      $0.011): 2 matched signals (Planet A Fund II launch -> raising_now; Passion Capital
+      Growth I LP -> raising_now), 0 new accounts, 3 Review items (Nauta Tech VI and
+      Opportunity I vehicles, website guessed nauta.vc is WRONG, real one is
+      nautacapital.com; Connection Coinvest 19 LP, probably PE; CommerzVentures Fund IV,
+      a CVC). 11 unclear registrations listed, not written. Nesprit (Hungary) and
+      BlackPeak (Bulgaria) skipped: outside target geography.
+* [x] First real run 2 Dec 2026 (python monitor.py, 8-day lookback, Haiku $0.0113):
+      matches the final dry run. Signals: 6 rows = 2 matched (Planet A fund_launch
+      €200m -> raising_now; Passion Capital Growth I LP new_vehicle -> raising_now) +
+      4 needs_review (Nauta Tech VI and Opportunity I, Connection Coinvest 19,
+      CommerzVentures Fund IV). Review: 3 new firm_match rows (the two Nauta signals
+      share one). 0 new accounts. Tier change: Passion Capital C -> B. 9 unclear
+      Companies House names listed, not written (11 in the dry run: Haiku placed the
+      two Synova vehicles as PE this time). Nauta Review row: website set to
+      nautacapital.com (approving it now creates the account with that domain).
+      Finding: Planet A stays Tier C (60). Its signal makes it raising_now, but PitchBook
+      shows no open fund and the Sifted story gave no fund number, so score.py cannot
+      tell it is raising Fund II (funds_closed 1 + 1) and gives 0 fund points. Fix to
+      decide: when a signal makes a firm raising_now, use funds_closed + 1.
+* [ ] Part B: Clay alerts, Google Alerts RSS, SEC Form D, EIF / BBB.
+* [ ] Switch the Monday schedule back on (NOT yet).
+
 ## Step 4: Prospects and LinkedIn URLs (Tier A first)
 * Python fetches each firm's team page; one Claude call picks people and role_bucket
   (instructions adapted from the scout-fund-team-prospects skill).

@@ -223,10 +223,10 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
 
 ## Current state
 
-* `monitor.py` is still the connection test from setup. It appends a test row to the FIRST
-  tab, which is now Accounts. Do not run it as-is; it gets replaced in step 3.
 * Step 1 built: `build_universe.py` (Accounts from PitchBook) and `import_prior.py`
   (prior lists into People/Accounts). Shared code: `config.py`, `sheet.py`, `matching.py`.
-* Committed locally but NOT pushed: pushing activates the Monday workflow, which still
-  runs the connection-test monitor.py. Push once monitor.py is replaced (or the schedule
-  is disabled).
+* Step 2 built: `score.py` (`score.run()` is also called by monitor.py).
+* Step 3 part A built: `monitor.py` (real monitor, replaces the connection test),
+  `classify.py` (Haiku), `website.py` (website check), `sources/` (companies_house,
+  rss, realdeals), `tests/test_classifier.py` (50 labelled headlines; re-run after any
+  change to the classifier prompt). Monday schedule still OFF until Zaki says so.

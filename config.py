@@ -136,3 +136,43 @@ TB_OPEN_FUND_FRESH = 10            # timing: fund open, last close 2 to 4 years 
 TB_FRESH_MIN_YEARS, TB_FRESH_MAX_YEARS = 2, 4
 TB_OPEN_FUND_STALE = -15           # timing: fund open, last close 5+ years ago -> "verify"
 TB_STALE_MIN_YEARS = 5
+
+# --- Weekly signal monitor (step 3) ------------------------------------------
+
+# How far back each run looks. A week plus a day of overlap, so nothing falls between
+# two Monday runs; dedupe on source_url stops anything being written twice.
+MONITOR_LOOKBACK_DAYS = 8
+
+# RSS feeds. EU-Startups lets us page back (?paged=2, 3 ...) until the lookback window
+# is covered. Sifted and Tech.eu ignore paging and only ever show their latest stories
+# (Sifted ~24, about 6 days; Tech.eu ~20, about 1.5 days), so a weekly run misses part
+# of their week. Tech.eu's "vc" tag feed holds only VC fund news, so it fills that gap.
+RSS_FEEDS = {
+    "Sifted": "https://sifted.eu/feed/",
+    "Tech.eu": "https://tech.eu/feed/",
+    "Tech.eu VC": "https://tech.eu/tag/vc/feed/",
+    "EU-Startups": "https://www.eu-startups.com/feed/",
+}
+RSS_MAX_PAGES = 15
+# Real Deals has no feed; its VC column is read from the category page instead.
+REALDEALS_VENTURE_VIEWS = "https://realdeals.eu.com/articles/category/venture-views"
+
+# Plain-code keyword filter before any AI: a news item goes to Haiku only if its title
+# or summary matches one of these. Startup rounds that merely mention a fund pass too;
+# Haiku sorts those out.
+NEWS_KEYWORD_PATTERNS = [
+    r"\bfunds?\b", r"first close", r"second close", r"final close", r"\bclos(e|es|ed|ing)\b",
+    r"\bfund (i|ii|iii|iv|v|vi|vii|viii|ix|x|\d+)\b", r"\bvehicle\b", r"\blps?\b",
+    r"limited partners", r"\bdebut\b", r"\bfundrais", r"capital raise", r"\banchor\b",
+]
+
+# Companies House: new limited partnerships, kept if the name looks like a fund.
+COMPANIES_HOUSE_FUND_NAME_PATTERNS = [
+    r"\bfund\b", r"\bcapital\b", r"\bventures?\b", r"\bvc\b", r"\bpartners\b", r"\binvest",
+    r"\bgrowth\b", r"\bseed\b", r"\btech\b", r"\bequity\b", r"\bco-?invest", r"\bfeeder\b",
+    r"\bci\b", r"\b(i|ii|iii|iv|v|vi|vii|viii|ix|x|\d+)\s+(l\.?p\.?|limited partnership)$",
+]
+
+# Haiku 5.5 list prices, US$ per million tokens, used to log what each run cost.
+HAIKU_PRICE_IN_PER_M = 0.10
+HAIKU_PRICE_OUT_PER_M = 0.50

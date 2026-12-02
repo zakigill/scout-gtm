@@ -1,0 +1,647 @@
+[
+ {
+  "source_name": "Tech.eu VC",
+  "title": "Mistral and N26 backer Redalpine closes $250M fund",
+  "summary": "Pan-European VC outfit Redalpine has closed a $250m fund, marking its biggest early-stage fund to date, it said. Founded in Zurich in 2006, Redalpine invests in tech and science startups across Europe...",
+  "url": "https://tech.eu/2026/11/10/mistral-and-n8n-backer-redalpine-closes-250m-fund/",
+  "published": "2026-11-10",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close"
+  ],
+  "expected_firm": "Redalpine"
+ },
+ {
+  "source_name": "Tech.eu VC",
+  "title": "BY Venture Partners closes $60M Fund III and opens Lisbon office to deepen European push",
+  "summary": "BY Venture Partners, a global early-stage venture capital firm headquartered in Dubai, today announced the successful $60 million close of its third vehicle, Fund III and the launch of its Portuguese ...",
+  "url": "https://tech.eu/2026/10/29/by-venture-partners-closes-60m-fund-iii-and-opens-lisbon-office-to-deepen-european-push/",
+  "published": "2026-10-29",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close"
+  ],
+  "expected_firm": "BY Venture Partners"
+ },
+ {
+  "source_name": "Tech.eu VC",
+  "title": "Einride founders launch venture firm, targeting €450M European deep tech investments",
+  "summary": "Two of the co-founders of Swedish autonomous truck startup Einride have launched a venture firm, which is targeting around €450m to invest into European startups over the next three years. Called Navi...",
+  "url": "https://tech.eu/2026/08/26/einride-founders-launch-venture-firm-targeting-450m-european-deep-tech-investments/",
+  "published": "2026-08-26",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "fund_launch"
+  ],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Tech.eu VC",
+  "title": "Monzo and Lovable backer Accel raises enlarged $800M early-stage fund",
+  "summary": "The VC giant, which has backed Lovable, Synthesia and other current prominent European startups, has raised an enlarged $800m fund to invest in early-stage startups across Europe and Israel as part of...",
+  "url": "https://tech.eu/2026/08/12/monzo-and-lovable-backer-accel-raises-enlarged-800m-early-stage-fund/",
+  "published": "2026-08-12",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close"
+  ],
+  "expected_firm": "Accel"
+ },
+ {
+  "source_name": "Tech.eu VC",
+  "title": "Nothing-backer Tapestry VC raises $80M fund, opens London office",
+  "summary": "The backer of smartphone disruptor Nothing has raised an $80m fund, nearly three times bigger than its predecessor, as it looks to invest in repeat founders across both sides of the Atlantic, which it...",
+  "url": "https://tech.eu/2026/07/01/nothing-backer-tapestry-vc-closes-80m-fund-opens-london-office/",
+  "published": "2026-07-01",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close"
+  ],
+  "expected_firm": "Tapestry VC"
+ },
+ {
+  "source_name": "Tech.eu VC",
+  "title": "Revolut and Synthesia early backer Seedcamp raises $320M, invests in US",
+  "summary": "An early backer of Revolut and Synthesia has raised $320m and is deploying the capital across two funds, as it looks to discover the top European companies of the future.London-headquartered Seedcamp...",
+  "url": "https://tech.eu/2026/06/22/revolut-and-synthesia-early-backer-seedcamp-raises-ps320m-invests-in-us/",
+  "published": "2026-06-22",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close"
+  ],
+  "expected_firm": "Seedcamp"
+ },
+ {
+  "source_name": "Tech.eu VC",
+  "title": "futurepresent emerges from stealth with $300M Fund I to back AI across infrastructure and industry",
+  "summary": "After more than a year of quietly investing, German-US VC firm futurepresent is emerging from stealth with Fund I totalling $300 million.The firm is being built as a deliberately small partnership wit...",
+  "url": "https://tech.eu/2026/03/25/futurepresent-emerges-from-stealth-with-300m-fund-i-to-back-ai-across-infrastructure-and-industry/",
+  "published": "2026-03-25",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close",
+   "fund_launch"
+  ],
+  "expected_firm": "futurepresent"
+ },
+ {
+  "source_name": "Tech.eu VC",
+  "title": "Hiro Capital snaps up Nick Clegg and Yann LeCun, as launches fund",
+  "summary": "London-based VC firm Hiro Capital has snapped up two high-profile individuals from the European tech scene, as it launches a new fund targeting the European scaleup gap.Nick Clegg, the former deputy P...",
+  "url": "https://tech.eu/2025/12/10/hiro-capital-snaps-up-nick-clegg-and-yann-lecun-as-launches-fund/",
+  "published": "2025-12-10",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "fund_launch"
+  ],
+  "expected_firm": "Hiro Capital"
+ },
+ {
+  "source_name": "Tech.eu VC",
+  "title": "6 Degrees Capital closes €154M fund",
+  "summary": "London and Antwerp-based VC firm 6 Degrees Capital (6DC) has closed a €154 million fund, with the fund backing enterprise software, AI and fintech startups at seed and Series A stages.The fund is 6DC'...",
+  "url": "https://tech.eu/2025/11/28/6-degrees-capital-closes-eur154-million-fund/",
+  "published": "2025-11-28",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close"
+  ],
+  "expected_firm": "6 Degrees Capital"
+ },
+ {
+  "source_name": "Tech.eu fund",
+  "title": "More dry powder: Angular Ventures closes second fund at $80 million, expands partnership",
+  "summary": "Angular Ventures, a young fund that backs early-stage enterprise and deep tech startups across Europe and Israel with a 'first money in' mentality, has closed its second fund at $80 million from (most...",
+  "url": "https://tech.eu/2021/10/14/more-dry-powder-angular-ventures-closes-second-fund-at-80-million-expands-partnership/",
+  "published": "2021-10-14",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close"
+  ],
+  "expected_firm": "Angular Ventures"
+ },
+ {
+  "source_name": "Tech.eu",
+  "title": "Planet A doubles down on European deeptech with €200M Fund II",
+  "summary": "Early-stage deeptech investor Planet A has announced its €200 millionsecond fund to back European founders developing foundational technologies,supporting companies from their first funding round thro...",
+  "url": "https://tech.eu/2026/12/02/planet-a-doubles-down-on-european-deeptech-with-eur200m-fund-ii/",
+  "published": "2026-12-02",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close",
+   "fund_launch"
+  ],
+  "expected_firm": "Planet A"
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "Hungary’s Nesprit announces first close of second fund, already “many times bigger” than its debut fund",
+  "summary": "Nesprit, a Budapest-based early-stage venture capital firm backing founders across Central and Eastern Europe and its diaspora, has announced the first close of its second fund. The firm did not disclose the fund’s size, target close, or investors but revealed that the first closing was “many times bigger” than the last fund’s total size. “I […] The post Hungary’s Nesprit announces first close of second fund, already “many times bigger” than its debut fund appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/11/hungarys-nesprit-announces-first-close-of-second-fund-already-many-times-bigger-than-its-debut-fund/",
+  "published": "2026-11-30",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "first_close"
+  ],
+  "expected_firm": "Nesprit"
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "Payhawk and Dronamics backer Eleven secures €57 million first close of its fourth fund, targets €100 million",
+  "summary": "Eleven, the Sofia-based early-stage venture capital firm behind some of Europe’s most prominent startup success stories, has secured a €57 million first close for its fourth fund, targeting a final raise of €100 million. The first close of its Fund IV drew strong support from existing limited partners, with 70% of Eleven’s LP base recommitting […] The post Payhawk and Dronamics backer Eleven secures €57 million first close of its fourth fund, targets €100 million appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/11/payhawk-and-dronamics-backer-eleven-secures-e57-million-first-close-of-its-fourth-fund-targets-e100-million/",
+  "published": "2026-11-25",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "first_close"
+  ],
+  "expected_firm": "Eleven"
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "Frankfurt-based CommerzVentures closes €50 million Fund IV, betting on early-stage FinTech and AI",
+  "summary": "CommerzVentures, a Frankfurt-based specialist venture capital firm focused on financial services, has closed its fourth fund at €50 million. The fourth fund — CommerzVentures IV (Fund IV) — is anchored by Commerzbank and is deliberately smaller than its predecessors; the firm managed over €550 million across three prior funds, including €300 million in Fund III. […] The post Frankfurt-based CommerzVentures closes €50 million Fund IV, betting on early-stage FinTech and AI appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/11/frankfurt-based-commerzventures-closes-e50-million-fund-iv-betting-on-early-stage-fintech-and-ai/",
+  "published": "2026-11-24",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close"
+  ],
+  "expected_firm": "CommerzVentures"
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "Plural raises €1 billion to back frontier founders “capable of building Europe’s first trillion-dollar company”",
+  "summary": "Plural, a London-based early-stage investment fund led by founders and operators, has raised €1 billion, its largest raise to date. The raise is nearly four times its €260 million inaugural fund in 2022 and double its €500 million second fund, which closed in 2024. “When we started Plural, someone building a fusion reactor or a […] The post Plural raises €1 billion to back frontier founders “capable of building Europe’s first trillion-dollar company” appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/11/plural-raises-e1-billion-to-back-frontier-founders-capable-of-building-europes-first-trillion-dollar-company/",
+  "published": "2026-11-16",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close"
+  ],
+  "expected_firm": "Plural"
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "Sequoia Capital raises around €8.9 billion in new funds and closes London office; most local partners opt to stay in Europe",
+  "summary": "Sequoia Capital, one of Silicon Valley’s oldest and most prominent venture capital firms, has closed its London office as part of a broader restructuring. In an announcement titled “The Sequoia of Tomorrow”, the firm outlined several sweeping changes and confirmed that it has raised €8.89 billion ($10 billion) in new funds. The biggest announcement is that […] The post Sequoia Capital raises around €8.9 billion in new funds and closes London office; most local partners opt to stay in Europe appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/11/sequoia-capital-raises-around-e8-9-billion-in-new-funds-and-closes-london-office-most-local-partners-opt-to-stay-in-europe/",
+  "published": "2026-11-05",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "final_close"
+  ],
+  "expected_firm": "Sequoia Capital"
+ },
+ {
+  "source_name": "Companies House",
+  "title": "EMERGE VENTURE PARTNERS III LP",
+  "summary": "New UK limited partnership registered on 2026-10-16.",
+  "url": "https://find-and-update.company-information.service.gov.uk/company/LP024752",
+  "published": "2026-10-16",
+  "expected_category": [
+   "vc_fund_event",
+   "unsure"
+  ],
+  "expected_trigger": [
+   "new_vehicle"
+  ],
+  "expected_firm": "Emerge Venture Partners"
+ },
+ {
+  "source_name": "Companies House",
+  "title": "TRANSITION VENTURES III LP",
+  "summary": "New UK limited partnership registered on 2026-10-16.",
+  "url": "https://find-and-update.company-information.service.gov.uk/company/LP024749",
+  "published": "2026-10-16",
+  "expected_category": [
+   "vc_fund_event",
+   "unsure"
+  ],
+  "expected_trigger": [
+   "new_vehicle"
+  ],
+  "expected_firm": "Transition Ventures"
+ },
+ {
+  "source_name": "Tech.eu",
+  "title": "French EU carbon trading fintech Initiativ raises €4M",
+  "summary": "French fintech Initiativ, which is building an online exchange where industrial companies can buy and sell carbon emission allowances, has raised €4m in new funding, it said today.The seed funding rou...",
+  "url": "https://tech.eu/2026/12/02/french-eu-carbon-trading-fintech-initiativ-raises-eur4m/",
+  "published": "2026-12-02",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Tech.eu",
+  "title": "LionVolt raises €31M to drive European battery innovation and manufacturing",
+  "summary": "LionVolt, a battery technology company spun out of the Dutchapplied research organisation TNO, has raised €31 million in a Series A fundinground to commercialise its proprietary 3D lithium-metal batte...",
+  "url": "https://tech.eu/2026/12/02/lionvolt-raises-eur31m-to-drive-european-battery-innovation-and-manufacturing/",
+  "published": "2026-12-02",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Tech.eu",
+  "title": "Cenotian raises $48M to make industrial robotics a new asset class and power the West's industrial automation ambitions",
+  "summary": "Cenotian, a market maker for robotics, today announces it has raised $48 million in Pre-Seed funding, led by Plural, to help machine builders take on more projects and factories deploy more automation...",
+  "url": "https://tech.eu/2026/12/01/cenotian-raises-48m-to-make-industrial-robotics-a-new-asset-class-and-power-the-west-s-industrial-automation-ambitions/",
+  "published": "2026-12-01",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Tech.eu",
+  "title": "Sunrise Robotics raises $40M",
+  "summary": "Sunrise Robotics, a Slovenia-based industrial robotics startup, has raised $40m in a Series A funding round as it looks to help manufacturers address future labour shortages across Europe.Sunrise Robo...",
+  "url": "https://tech.eu/2026/12/01/sunrise-robotics-raises-40m/",
+  "published": "2026-12-01",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Sifted",
+  "title": "Exclusive: Atomico, Plural, Thomas Wolf back Sunrise Robotics in $40m round",
+  "summary": "",
+  "url": "https://sifted.eu/articles/atomico-thomas-wolf-sunrise-robotics/",
+  "published": "2026-12-01",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Sifted",
+  "title": "Nvidia and AMD back quantum startup Riverlane in $140m Series D",
+  "summary": "",
+  "url": "https://sifted.eu/articles/riverlane-series-d-nvidia-amd/",
+  "published": "2026-11-30",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "Northzone-backed Reonic raises over €40 million to scale its AI platform for renewable energy installers",
+  "summary": "Reonic, a Berlin-based startup building an AI operating system for renewable energy installers, has raised more than €40 million in Series B funding to enhance its AI capabilities and expand to new customers and markets. The round was led by Lazard Elaia Capital (LEC) alongside Acton Capital and Rabo Investments, bringing the startup’s total funding […] The post Northzone-backed Reonic raises over €40 million to scale its AI platform for renewable energy installers appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/12/northzone-backed-reonic-raises-over-e40-million-to-scale-its-ai-platform-for-renewable-energy-installers/",
+  "published": "2026-12-01",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "Paris-based Quandela raises €130 million to build a fault-tolerant photonic quantum computer",
+  "summary": "Quandela, a Paris-based photonic quantum computing company that builds modular quantum computers around semiconductor light sources, has raised €130 million. The round brings together new investors ALC Capital, Firgun Ventures, Equans, Habert Dassault Finance, King William Street, 574 Invest, and others. Existing backers Bpifrance, the EIC Fund, Crédit Mutuel Innovation and Omnes Capital also participated. […] The post Paris-based Quandela raises €130 million to build a fault-tolerant photonic quantum computer appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/12/paris-based-quandela-raises-e130-million-to-build-a-fault-tolerant-photonic-quantum-computer/",
+  "published": "2026-12-01",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "Mistral blazes ahead with an additional €100 million to their Series D by T.Capital",
+  "summary": "French AI unicorn Mistral continues their sizeable Series D with a €100 million investment from Deutsche Telekom’s investment arm, T.Capital Tech Fund – following the opening of the Mistral German hub in September. With T.Capital managing over €2 billion in assets, today’s investment adds to what is already an eye-watering €3 billion Series D – reported […] The post Mistral blazes ahead with an additional €100 million to their Series D by T.Capital appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/11/mistral-balzes-ahead-with-an-additional-e100-million-to-their-series-d-by-t-capital/",
+  "published": "2026-11-19",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "Denmark’s Commit Biologics secures €54 million Seed funding to advance cancer and autoimmune therapies",
+  "summary": "Copenhagen-based BioTech startup Commit Biologics has raised €54 million ($60 million) in Seed funding to develop new treatments for cancer and autoimmune diseases. The investment will help the Danish company bring its first drug candidate closer to clinical trials. The final close was led by Ackermans & van Haaren, with participation from additional new investors […] The post Denmark’s Commit Biologics secures €54 million Seed funding to advance cancer and autoimmune therapies appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/11/denmarks-commit-biologics-secures-e54-million-seed-funding-to-advance-cancer-and-autoimmune-therapies/",
+  "published": "2026-11-17",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "EXCLUSIVE: Backed by Google’s first investor, RHISE AI raises €2.66 million to build Europe’s sovereign personal AI",
+  "summary": "RHISE AI Technologies, the Munich-based startup behind Lucie, a personal AI designed for Europe, has raised an angel round of €2.66 million (just under $3 million, or $2.925 million to be exact). The angel round saw participation from more than 40 investors, including Andy Bechtolsheim, co-founder of Arista Networks and the first outside investor in […] The post EXCLUSIVE: Backed by Google’s first investor, RHISE AI raises €2.66 million to build Europe’s sovereign personal AI appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/11/exclusive-backed-by-googles-first-investor-munichs-rhise-ai-raises-e2-66-million-to-build-europes-sovereign-personal-ai/",
+  "published": "2026-11-17",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Tech.eu",
+  "title": "Microsoft's M12 backs AI unicorn Model ML in strategic investment",
+  "summary": "Model ML, a personal AI platform for financial and professional services, today announced a strategic investment from M12, Microsoft's Venture Fund. Model ML runs primarily on Microsoft Azure, and its...",
+  "url": "https://tech.eu/2026/12/02/microsofts-m12-backs-ai-unicorn-model-ml-in-strategic-investment/",
+  "published": "2026-12-02",
+  "expected_category": [
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Real Deals fundraising",
+  "title": "Ardian raises maiden semiconductor fund",
+  "summary": "",
+  "url": "https://realdeals.eu.com/article/ardian-raises-maiden-semiconductor-fund",
+  "published": "2026-11-09",
+  "expected_category": [
+   "pe_or_other_fund"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Real Deals fundraising",
+  "title": "Coniston Capital holds second close for Fund II",
+  "summary": "",
+  "url": "https://realdeals.eu.com/article/coniston-capital-holds-second-close-for-fund-ii",
+  "published": "2026-10-29",
+  "expected_category": [
+   "pe_or_other_fund"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Real Deals fundraising",
+  "title": "HC Partners hits hard-cap for third fund",
+  "summary": "",
+  "url": "https://realdeals.eu.com/article/hc-partners-hits-hard-cap-for-third-fund",
+  "published": "2026-10-29",
+  "expected_category": [
+   "pe_or_other_fund"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Real Deals fundraising",
+  "title": "Archimed’s MED IV reaches €1.5bn final close",
+  "summary": "",
+  "url": "https://realdeals.eu.com/article/archimeds-med-iv-reaches-1.5bn-final-close",
+  "published": "2026-09-10",
+  "expected_category": [
+   "pe_or_other_fund"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Real Deals deals",
+  "title": "EMK Capital closes CV for VDK at €1.25bn hard-cap",
+  "summary": "",
+  "url": "https://realdeals.eu.com/article/emk-capital-closes-cv-for-vdk-at-1.25bn-hard-cap",
+  "published": "2026-10-16",
+  "expected_category": [
+   "pe_or_other_fund"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Companies House",
+  "title": "ARDIAN LATAM MIDDLE MARKET III L.P.",
+  "summary": "New UK limited partnership registered on 2026-10-09.",
+  "url": "https://find-and-update.company-information.service.gov.uk/company/SL038273",
+  "published": "2026-10-09",
+  "expected_category": [
+   "pe_or_other_fund"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Companies House",
+  "title": "MAVEN UK REGIONAL BUYOUT II CO-INVEST 1 LP",
+  "summary": "New UK limited partnership registered on 2026-10-13.",
+  "url": "https://find-and-update.company-information.service.gov.uk/company/LP024748",
+  "published": "2026-10-13",
+  "expected_category": [
+   "pe_or_other_fund"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Companies House",
+  "title": "TENZING PRIVATE EQUITY IV B LP",
+  "summary": "New UK limited partnership registered on 2026-10-12.",
+  "url": "https://find-and-update.company-information.service.gov.uk/company/SL038275",
+  "published": "2026-10-12",
+  "expected_category": [
+   "pe_or_other_fund"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Tech.eu fund",
+  "title": "EU countries, European Investment Bank team up to launch €3.5 billion fund-of-growth-funds initiative to boost tech scale-up financing",
+  "summary": "At the Scale-Up Europe Conference today, a number of EU member states including France, Germany, Italy, Spain and Greece announced a brand new initiative for financing growth funds (and ultimately, to...",
+  "url": "https://tech.eu/2022/02/08/fresh-out-of-the-oven/",
+  "published": "2022-02-08",
+  "expected_category": [
+   "pe_or_other_fund"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Real Deals deals",
+  "title": "Cinven enters exclusive talks to buy Equistone-backed Sicame",
+  "summary": "",
+  "url": "https://realdeals.eu.com/article/cinven-enters-exclusive-talks-to-buy-equistone-backed-sicame",
+  "published": "2026-12-01",
+  "expected_category": [
+   "other"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Real Deals deals",
+  "title": "EQT seals €10.8bn Qiagen take-private",
+  "summary": "",
+  "url": "https://realdeals.eu.com/article/eqt-seals-10.8bn-qiagen-take-private",
+  "published": "2026-10-23",
+  "expected_category": [
+   "other"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Real Deals deals",
+  "title": "QPE reaps 3.6x on Sagacity trade sale",
+  "summary": "",
+  "url": "https://realdeals.eu.com/article/qpe-reaps-3.6x-on-sagacity-trade-sale",
+  "published": "2026-10-14",
+  "expected_category": [
+   "other"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Real Deals deals",
+  "title": "Exclusive: Maven leads up to £50m majority investment in Syntric Group",
+  "summary": "",
+  "url": "https://realdeals.eu.com/article/exclusive-maven-leads-up-to-gbp50m-majority-investment-in-syntric-group",
+  "published": "2026-11-17",
+  "expected_category": [
+   "other",
+   "startup_round"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Tech.eu VC",
+  "title": "Bootstrapping, AI, \"building for a flip\": Central European VCs have their say",
+  "summary": "When is the right time for founders to take VC capital? Bootstrapping versus VC backing, “building for a flip”, AI, and many other issues were discussed on the startup stage at a recent conference in ...",
+  "url": "https://tech.eu/2026/09/25/central-european-startup-going-for-bigger-cheques-as-want-moment-in-spotlight-says-vc/",
+  "published": "2026-09-25",
+  "expected_category": [
+   "other"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Sifted",
+  "title": "Exclusive: Hoxton Ventures cofounders clash in legal dispute",
+  "summary": "",
+  "url": "https://sifted.eu/articles/hoxton-ventures-cofounders-legal-dispute/",
+  "published": "2026-12-01",
+  "expected_category": [
+   "other"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Sifted",
+  "title": "The ‘weird’ vanishing of UK seed investors",
+  "summary": "",
+  "url": "https://sifted.eu/articles/the-weird-vanishing-of-uk-seed-investors/",
+  "published": "2026-12-01",
+  "expected_category": [
+   "other"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "EU-Startups",
+  "title": "OPINION: Emerging fund managers are the best-kept secret in European venture",
+  "summary": "Every quarter I read the reports from the fund managers we back, and I keep asking the same question: who spotted this company first? It is rarely a famous name. In January 2023, ElevenLabs announced a €2 million pre-Seed round led by Credo Ventures. Alongside it was Concept Ventures, a London firm that had launched […] The post OPINION: Emerging fund managers are the best-kept secret in European venture appeared first on EU-Startups .",
+  "url": "https://www.eu-startups.com/2026/11/opinion-emerging-fund-managers-are-the-best-kept-secret-in-european-venture/",
+  "published": "2026-11-16",
+  "expected_category": [
+   "other"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Real Deals fundraising",
+  "title": "Campbell Lutyens rebrands to Lazard CL as acquisition completes",
+  "summary": "",
+  "url": "https://realdeals.eu.com/article/campbell-lutyens-rebrands-to-lazard-cl-as-acquisition-completes",
+  "published": "2026-11-02",
+  "expected_category": [
+   "other"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "Companies House",
+  "title": "PASSION CAPITAL GROWTH I LP",
+  "summary": "New UK private fund limited partnership registered on 2026-11-27 (London). Company number LP024809.",
+  "url": "https://find-and-update.company-information.service.gov.uk/company/LP024809",
+  "published": "2026-11-27",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "new_vehicle"
+  ],
+  "expected_firm": "Passion Capital"
+ },
+ {
+  "source_name": "Companies House",
+  "title": "NAUTA TECH VI CI LP",
+  "summary": "New UK private fund limited partnership registered on 2026-11-30 (Edinburgh). Company number SL038363.",
+  "url": "https://find-and-update.company-information.service.gov.uk/company/SL038363",
+  "published": "2026-11-30",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "new_vehicle"
+  ],
+  "expected_firm": "Nauta"
+ }
+]

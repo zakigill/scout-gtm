@@ -1,52 +1,413 @@
-import os
+"""Step 3: weekly signal monitor.
+
+Run:  python monitor.py              (writes Signals, Accounts, Review; then rescores)
+      python monitor.py --dry-run    (fetches and classifies, shows what WOULD be
+                                      written; the Sheet is not touched. Haiku still
+                                      runs, so a dry run costs the same few cents.)
+      python monitor.py --days 14    (look further back than config.MONITOR_LOOKBACK_DAYS)
+
+For each source: fetch -> keyword filter -> dedupe against Signals.source_url ->
+classify and extract with Haiku -> match to Accounts -> append to Signals and update
+the account -> rescore -> digest.
+
+How a classified item is handled:
+* VC fund event, firm in Accounts         -> signal "matched", account updated
+* VC fund event, firm name close but not
+  certain                                 -> signal "needs_review" + Review item
+* VC fund event, new firm, website found  -> new account + signal "new_account"
+* VC fund event, new firm, no website     -> signal "needs_review" + Review item
+* Haiku unsure                            -> signal "needs_review" + Review item
+* startup round, PE fund, other news      -> nothing written
+Signals is append only. A Review decision on a needs_review signal appends a new,
+resolved copy of it (the original row stays as history).
+"""
+
+import argparse
 import datetime
-import requests
-import gspread
-from anthropic import Anthropic
-from dotenv import load_dotenv
+import hashlib
+import os
+import re
+from collections import Counter
 
-load_dotenv()  # reads .env on your laptop; does nothing on GitHub
+import config
+import review
+import score
+import sheet
+from build_universe import exclusion_for, load_exclusions
+from classify import classify_items
+from matching import match_firm, normalise_domain, normalise_name
+from sources import companies_house, realdeals, rss
+from website import find_website
 
+TODAY = datetime.date.today()
+SOURCES = {"rss": rss, "realdeals": realdeals, "companies_house": companies_house}
 
-def test_companies_house():
-    r = requests.get(
-        "https://api.company-information.service.gov.uk/search/companies",
-        params={"q": "ventures fund LP", "items_per_page": 3},
-        auth=(os.environ["COMPANIES_HOUSE_API_KEY"], ""),
-        timeout=30,
-    )
-    r.raise_for_status()
-    names = [c["title"] for c in r.json().get("items", [])]
-    print("Companies House OK:", names)
-    return names
-
-
-def test_claude():
-    client = Anthropic()
-    msg = client.messages.create(
-        model="claude-haiku-5-5",
-        max_tokens=20,
-        messages=[{"role": "user", "content": "Reply with just: connection OK"}],
-    )
-    text = msg.content[0].text
-    print("Claude OK:", text)
-    return text
+# What a signal does to the account's status. "other" leaves it alone.
+STATUS_FOR_TRIGGER = {
+    "fund_launch": "raising_now", "first_close": "raising_now",
+    "second_close": "raising_now", "new_vehicle": "raising_now",
+    "final_close": "not_raising",  # the next fund is roughly 3 years away
+}
+IN_SCOPE_COUNTRIES = config.EUROPE_COUNTRIES | set(config.EXTRA_COUNTRIES) \
+    | config.US_COUNTRIES
+# Articles within this many days about the same firm are treated as one event
+# (Sifted, Tech.eu and EU-Startups often cover the same fund close).
+SAME_EVENT_DAYS = 7
 
 
-def test_sheet(ch_names, claude_reply):
-    gc = gspread.service_account(filename=os.environ["GOOGLE_APPLICATION_CREDENTIALS"])
-    sheet = gc.open_by_key(os.environ["GOOGLE_SHEET_ID"]).sheet1
-    sheet.append_row([
-        datetime.datetime.now().isoformat(timespec="seconds"),
-        "test run",
-        ", ".join(ch_names),
-        claude_reply,
-    ])
-    print("Google Sheet OK: row added")
+def pitchbook_dropped():
+    """Firms step 1 filtered out on purpose (CVC, dead, outside the regions), so the
+    monitor does not quietly re-add them. Needs the PitchBook file, which only exists
+    on Zaki's Mac; GitHub Actions runs skip this check."""
+    if not os.path.exists(config.PITCHBOOK_EXPORT):
+        return []
+    from import_prior import pitchbook_dropped as dropped
+    return dropped()
+
+
+def handling_order(pair):
+    """Final closes last, so when outlets disagree on one event the "still raising"
+    reading is the one kept (the duplicate check then skips the final close)."""
+    _, res = pair
+    return res.get("category") == "vc_fund_event" and res.get("trigger_type") == "final_close"
+
+
+def short_hash(text):
+    return hashlib.sha1(text.encode()).hexdigest()[:8]
+
+
+def candidates(accounts):
+    return [{"norm": normalise_name(a["firm_name"]),
+             "domain": normalise_domain(a.get("website_domain", "")),
+             "record": a} for a in accounts]
+
+
+def passes_keywords(item):
+    if item["source_type"] == "companies_house":
+        return True  # already filtered on fund-like names at the source
+    text = f"{item['title']} {item['summary']}"
+    return any(re.search(p, text, re.IGNORECASE) for p in config.NEWS_KEYWORD_PATTERNS)
+
+
+def signal_row(item, res, account_id, match_status):
+    summary = res.get("summary", "")
+    if res.get("evidence"):
+        summary += f' Evidence: "{res["evidence"]}"'
+    if res.get("check"):
+        summary += f" [{res['check']}]"
+    return {
+        "signal_id": "sg_" + short_hash(f"{item['url']}|{account_id}|{TODAY}"),
+        "account_id": account_id,
+        "firm_name_raw": res.get("firm_name", ""),
+        "match_status": match_status,
+        "source_type": item["source_type"],
+        "source_name": item["source_name"],
+        "source_url": item["url"],
+        "event_date": item["published"],
+        "found_date": TODAY.isoformat(),
+        "trigger_type": "" if res.get("trigger_type") == "none" else res.get("trigger_type", ""),
+        "fund_name": res.get("fund_name", ""),
+        "fund_number": res.get("fund_number", ""),
+        "amount_m": "" if res.get("amount_m") is None else res["amount_m"],
+        "target_m": "" if res.get("target_m") is None else res["target_m"],
+        "currency": res.get("currency", ""),
+        "trigger_summary": summary,
+    }
+
+
+def apply_signal(account, signal):
+    """Update an account for a signal it now has (status, signal date and count)."""
+    new_status = STATUS_FOR_TRIGGER.get(signal["trigger_type"])
+    if new_status and account.get("status") != "excluded":
+        # Only a newer event may change the status (an old final close must not
+        # undo a fresh first close).
+        if str(signal["event_date"]) >= str(account.get("latest_signal_date") or ""):
+            account["status"] = new_status
+    if str(signal["event_date"]) > str(account.get("latest_signal_date") or ""):
+        account["latest_signal_date"] = signal["event_date"]
+    account["signal_count"] = int(float(account.get("signal_count") or 0)) + 1
+    account["last_updated"] = TODAY.isoformat()
+
+
+def new_account(header, firm_name, domain, country, source_type, trigger, exclusions):
+    row = {col: "" for col in header}
+    row.update({
+        "account_id": "ac_" + short_hash(domain or normalise_name(firm_name)),
+        "firm_name": firm_name,
+        "website_domain": domain,
+        "hq_country": country,
+        "status": STATUS_FOR_TRIGGER.get(trigger, ""),
+        "first_source": source_type,
+        "needs_enrichment": "yes",
+        "signal_count": 0,
+        "last_updated": TODAY.isoformat(),
+    })
+    reason = exclusion_for(row, exclusions)
+    if reason:
+        row["status"], row["excluded_reason"] = "excluded", reason
+    return row
+
+
+def review_item(firm_name, account_id, possible_match, reason, url):
+    return {"type": review.FIRM_MATCH, "firm_name": firm_name, "account_id": account_id,
+            "possible_match": possible_match, "reason": reason, "source_link": url}
+
+
+class Run:
+    """Everything one monitor run reads, decides and (unless dry run) writes."""
+
+    def __init__(self, dry_run):
+        self.dry_run = dry_run
+        self.acc_header, self.accounts = sheet.read_tab("Accounts")
+        self.by_id = {a["account_id"]: a for a in self.accounts}
+        self.sig_header, self.signals = sheet.read_tab("Signals")
+        self.seen_urls = {s["source_url"] for s in self.signals if s.get("source_url")}
+        self.exclusions = load_exclusions()
+        self.tiers_before = {a["account_id"]: a.get("tier", "") for a in self.accounts}
+        self.new_signals, self.new_accounts, self.review_items = [], [], []
+        self.applied_reviews = []
+        self.skipped = Counter()
+        self.unclear_registry = []
+        self.cost = 0.0
+        self._dropped = None
+
+    # --- Review decisions from earlier runs ---------------------------------
+
+    def apply_review_decisions(self):
+        """Resolve needs_review signals Zaki has decided on in the Review tab.
+
+        One Review row can stand for several signals about the same firm (e.g. two new
+        vehicles of one manager in a week), so the decision applies to all of them.
+        """
+        resolved = {s["source_url"] for s in self.signals
+                    if s.get("match_status") in ("matched", "new_account")}
+        open_signals = [s for s in self.signals if s.get("match_status") == "needs_review"
+                        and s["source_url"] not in resolved]
+        for rid, item in review.decisions(review.FIRM_MATCH).items():
+            if item.get("decided_at"):
+                continue
+            firm = str(item.get("firm_name", "")).lower()
+            sigs = [s for s in open_signals if s["source_url"] == item.get("source_link")
+                    or (firm and str(s.get("firm_name_raw", "")).lower() == firm)]
+            if not sigs:
+                continue  # a firm_match from import_prior.py, handled there
+            self.applied_reviews.append(rid)
+            decision = item["decision"]
+            if decision == "same as possible match" and item.get("account_id") in self.by_id:
+                account, status = self.by_id[item["account_id"]], "matched"
+            elif decision == "approve as new firm" and sigs[0].get("firm_name_raw"):
+                # A website Zaki has written into the reason ("Website: acme.vc") is used.
+                site = re.search(r"Website: (\S+?)[\s,;)]", str(item.get("reason", "")) + " ")
+                domain = normalise_domain(site.group(1)) if site else ""
+                account = new_account(self.acc_header, sigs[0]["firm_name_raw"], domain, "",
+                                      sigs[0]["source_type"], sigs[0]["trigger_type"],
+                                      self.exclusions)
+                self._add_account(account)
+                status = "new_account"
+            else:
+                continue  # "not a VC" / "ignore": nothing is added
+            for sig in sigs:
+                copy = dict(sig, account_id=account["account_id"], match_status=status,
+                            found_date=TODAY.isoformat(),
+                            signal_id="sg_" + short_hash(f"{sig['source_url']}|"
+                                                         f"{account['account_id']}|{TODAY}"))
+                self.new_signals.append(copy)
+                apply_signal(account, copy)
+                resolved.add(sig["source_url"])
+
+    # --- New items ------------------------------------------------------------
+
+    def fetch(self, since, source_names):
+        items = []
+        for name in source_names:
+            try:
+                items += SOURCES[name].fetch(since)
+            except Exception as e:  # one broken source must not stop the others
+                print(f"  {name}: FAILED ({e})")
+        fresh, urls = [], set()
+        for it in items:
+            if not it["url"] or it["url"] in self.seen_urls or it["url"] in urls:
+                self.skipped["already in Signals / duplicate"] += 1
+                continue
+            urls.add(it["url"])
+            if not passes_keywords(it):
+                self.skipped["no fund keywords"] += 1
+                continue
+            fresh.append(it)
+        return fresh
+
+    def handle(self, item, res):
+        cat = res["category"]
+        if cat == "error":
+            self.skipped["Haiku error (retried next run)"] += 1
+            return
+        if cat in ("startup_round", "pe_or_other_fund", "other"):
+            self.skipped[f"classified {cat}"] += 1
+            return
+        firm = (res.get("firm_name") or "").strip()
+        cands = candidates(self.accounts)
+
+        if (cat == "unsure" or not firm) and item["source_type"] == "companies_house":
+            # A bare registry name is usually PE, property or family money; asking
+            # Zaki about each one every week is noise. Listed in the digest instead.
+            self.unclear_registry.append(item["title"])
+            return
+        if cat == "unsure" or not firm:
+            status, rec = match_firm(firm, "", cands) if firm else ("none", None)
+            self._needs_review(item, res, firm or item["title"][:80], rec,
+                               f"Unsure if VC fund news: {res.get('summary', '')}")
+            return
+
+        status, rec = match_firm(firm, "", cands)
+        if status == "matched":
+            self._matched(item, res, rec)
+            return
+        if status == "needs_review":
+            self._needs_review(item, res, firm, rec, "Firm name close to an existing account")
+            return
+
+        # Not in Accounts: check the website (and match again on it) before adding.
+        country = res.get("firm_country", "")
+        if country and country not in IN_SCOPE_COUNTRIES:
+            self.skipped[f"VC fund event outside target geography ({country})"] += 1
+            return
+        if self._dropped is None:
+            self._dropped = pitchbook_dropped()
+        status, rec = match_firm(firm, "", self._dropped)
+        if status != "none":
+            self._needs_review(item, res, firm, None,
+                               f"PitchBook lists {rec['firm_name']} ({rec['why']}), "
+                               "dropped in step 1: add anyway?")
+            return
+        domain, how = find_website(firm, item.get("links", []))
+        if domain and how == "guess":
+            self._needs_review(item, res, firm, None,
+                               f"New VC firm; possible website {domain} (guessed, not "
+                               "confirmed): check before adding")
+        elif domain:
+            status, rec = match_firm(firm, domain, cands)
+            if status == "matched":
+                self._matched(item, res, rec)
+                return
+            account = new_account(self.acc_header, firm, domain, country,
+                                  item["source_type"], res["trigger_type"], self.exclusions)
+            self._add_account(account)
+            sig = signal_row(item, res, account["account_id"], "new_account")
+            self.new_signals.append(sig)
+            apply_signal(account, sig)
+        else:
+            self._needs_review(item, res, firm, None,
+                               "New VC firm, website not confirmed: check before adding")
+
+    def _same_event_seen(self, account_id, event_date):
+        """True if this firm already has a signal within SAME_EVENT_DAYS of this one."""
+        try:
+            day = datetime.date.fromisoformat(str(event_date)[:10])
+        except ValueError:
+            return False
+        for s in self.signals + self.new_signals:
+            if s.get("account_id") != account_id:
+                continue
+            try:
+                other = datetime.date.fromisoformat(str(s.get("event_date"))[:10])
+            except ValueError:
+                continue
+            if abs((day - other).days) <= SAME_EVENT_DAYS:
+                return True
+        return False
+
+    def _matched(self, item, res, account):
+        if self._same_event_seen(account["account_id"], item["published"]):
+            self.skipped["same event already in Signals (other outlet)"] += 1
+            return
+        sig = signal_row(item, res, account["account_id"], "matched")
+        self.new_signals.append(sig)
+        apply_signal(account, sig)
+
+    def _needs_review(self, item, res, firm, rec, reason):
+        self.new_signals.append(signal_row(item, res, "", "needs_review"))
+        self.review_items.append(review_item(
+            firm, rec["account_id"] if rec else "", rec["firm_name"] if rec else "",
+            reason, item["url"]))
+
+    def _add_account(self, account):
+        self.accounts.append(account)
+        self.by_id[account["account_id"]] = account
+        self.new_accounts.append(account)
+
+    # --- Write and report -----------------------------------------------------
+
+    def write(self):
+        added = review.add_items(self.review_items, dry_run=self.dry_run)
+        if self.dry_run:
+            return added
+        if self.new_signals:
+            rows = [[s.get(c, "") for c in self.sig_header] for s in self.new_signals]
+            sheet.tab("Signals").append_rows(rows, value_input_option="RAW",
+                                             table_range="A1")
+        if self.new_signals or self.new_accounts:
+            sheet.write_tab("Accounts", self.acc_header, self.accounts)
+        review.mark_applied(self.applied_reviews)
+        return added
+
+    def digest(self, review_added, tiers_after):
+        print("\n=== Digest ===")
+        print(f"New signals: {len(self.new_signals)}")
+        for s in self.new_signals:
+            name = self.by_id.get(s["account_id"], {}).get("firm_name") or s["firm_name_raw"]
+            print(f"  [{s['match_status']:12}] {s['event_date']} {name[:35]:35} "
+                  f"{s['trigger_type'] or '-':13} {s['source_name']}: {s['source_url']}")
+        print(f"New accounts: {len(self.new_accounts)}")
+        for a in self.new_accounts:
+            print(f"  {a['account_id']} {a['firm_name']} ({a['website_domain'] or 'no website'}, "
+                  f"{a['hq_country'] or 'country unknown'}) status {a['status'] or '-'}")
+        if tiers_after is not None:
+            changes = [(i, self.tiers_before.get(i, ""), t) for i, t in tiers_after.items()
+                       if self.tiers_before.get(i, "") != t]
+            print(f"Tier changes: {len(changes)}")
+            for acc_id, before, after in changes:
+                name = self.by_id.get(acc_id, {}).get("firm_name", acc_id)
+                print(f"  {name}: {before or 'new'} -> {after or 'none'}")
+        print(f"Needing review (Review tab): {len(self.review_items)} "
+              f"({review_added} new rows)")
+        for r in self.review_items:
+            print(f"  {r['firm_name'][:40]:40} {r['reason'][:70]}")
+        if self.unclear_registry:
+            print(f"Unclear Companies House names, not written ({len(self.unclear_registry)}): "
+                  + "; ".join(self.unclear_registry))
+        print("Not written:", dict(self.skipped) or "nothing")
+        print(f"Run cost (Haiku): ${self.cost:.4f}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--days", type=int, default=config.MONITOR_LOOKBACK_DAYS)
+    parser.add_argument("--sources", nargs="+", default=list(SOURCES),
+                        choices=list(SOURCES))
+    args = parser.parse_args()
+    since = TODAY - datetime.timedelta(days=args.days)
+
+    run = Run(args.dry_run)
+    print(f"Accounts: {len(run.accounts)}; Signals: {len(run.signals)}")
+    run.apply_review_decisions()
+
+    print(f"\nFetching items since {since}:")
+    items = run.fetch(since, args.sources)
+    print(f"\nTo classify: {len(items)} new items with fund keywords")
+    results, run.cost = classify_items(items)
+    for item, res in sorted(zip(items, results), key=handling_order):
+        run.handle(item, res)
+
+    review_added = run.write()
+    tiers_after = None
+    if args.dry_run:
+        print("\nDry run: nothing written to the Sheet, no rescore.")
+    elif run.new_signals:
+        print("\nRescoring...")
+        tiers_after = score.run(report=False)
+    run.digest(review_added, tiers_after)
 
 
 if __name__ == "__main__":
-    names = test_companies_house()
-    reply = test_claude()
-    test_sheet(names, reply)
-    print("All three connections working.")
+    main()
