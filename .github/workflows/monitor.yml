@@ -1,15 +1,17 @@
 name: Weekly fund monitor
 
 on:
-  # Schedule off until Zaki has checked the first real runs of the step 3 monitor.
-  # Switch back on by uncommenting the two lines below.
-  # schedule:
-  #   - cron: "0 7 * * 1"   # Mondays 07:00 UTC
-  workflow_dispatch:       # adds a "Run workflow" button for testing
+  schedule:
+    # Mondays 06:17 UTC: before the working day, and off the busy :00 minute when
+    # GitHub delays or drops scheduled runs.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:       # adds a "Run workflow" button for manual runs
 
 jobs:
   run:
     runs-on: ubuntu-latest
+    # SEC takes about 7 minutes; anything near 30 means something is stuck.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 

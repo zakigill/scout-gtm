@@ -41,8 +41,11 @@ Full detail in docs/scout-context.md, section 2. For the code:
 * Mac. Project folder: `~/Developer/scout-gtm`. Python virtual environment in `.venv`
   (activate with `source .venv/bin/activate`).
 * Packages are listed in `requirements.txt`. Add any new package there.
-* Scheduled runs: GitHub Actions, `.github/workflows/monitor.yml` (Mondays 07:00 UTC, schedule switched OFF until step 3,
-  plus a manual "Run workflow" button).
+* Scheduled runs: GitHub Actions, `.github/workflows/monitor.yml` (Mondays 06:17 UTC,
+  30-minute timeout, plus a manual "Run workflow" button). The digest goes to the run's
+  job summary on GitHub (private to the repo), never to Slack or any Scout channel.
+  One failed source is reported and the run carries on; if every source fails, every
+  Haiku call fails or the script crashes, the job fails so GitHub emails Zaki.
 * Secrets: `.env` locally, GitHub Actions secrets in the cloud. Keys: ANTHROPIC_API_KEY,
   COMPANIES_HOUSE_API_KEY, GOOGLE_SHEET_ID, GOOGLE_APPLICATION_CREDENTIALS
   (points to `service-account.json`), SEC_USER_AGENT (SEC EDGAR requires a name and
@@ -252,4 +255,6 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
 * Step 3 part A built: `monitor.py` (real monitor, replaces the connection test),
   `classify.py` (Haiku), `website.py` (website check), `sources/` (companies_house,
   rss, realdeals), `tests/test_classifier.py` (50 labelled headlines; re-run after any
-  change to the classifier prompt). Monday schedule still OFF until Zaki says so.
+  change to the classifier prompt).
+* Step 3 part C: Monday schedule switched back ON (06:17 UTC), digest in the GitHub
+  job summary.

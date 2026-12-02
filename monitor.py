@@ -27,6 +27,7 @@ import datetime
 import hashlib
 import os
 import re
+import sys
 from collections import Counter
 
 import config
@@ -181,6 +182,7 @@ class Run:
         # Per source: fetched, new (not already in Signals), passed the keyword filter,
         # classified by Haiku.
         self.stats = {}
+        self.failed = {}  # source -> short error message
         self.cost = 0.0
         self._dropped = None
 
@@ -237,8 +239,12 @@ class Run:
             try:
                 got = SOURCES[name].fetch(since)
             except Exception as e:  # one broken source must not stop the others
-                print(f"  {name}: FAILED ({e})")
+                # Query strings are cut from the message so a key in a URL never
+                # reaches the log or the job summary.
+                reason = re.sub(r"\?\S*", "", f"{type(e).__name__}: {e}")[:200]
+                print(f"  {name}: FAILED ({reason})")
                 self.stats[name]["failed"] = 1
+                self.failed[name] = reason
                 continue
             for it in got:
                 it["_source"] = name
@@ -457,6 +463,93 @@ class Run:
                   f"{st['classified']:>5} {written:>7} {review_n:>6}{note}")
         print(f"Run cost (Haiku): ${self.cost:.4f}")
 
+    def summary_markdown(self, review_added, tiers_after, problems):
+        """The digest as markdown for the GitHub job summary (private to the repo).
+
+        Only names, links, our own one-line reasons and counts: never article text
+        or anything from .env.
+        """
+        def cell(text):
+            return str(text or "").replace("|", "/").replace("\n", " ").strip()
+
+        lines = [f"# Weekly fund monitor, {TODAY.isoformat()}", ""]
+        if self.dry_run:
+            lines += ["**Dry run: nothing was written to the Sheet.**", ""]
+        if problems:
+            lines += ["## ❌ Run failed", ""] + [f"* {cell(p)}" for p in problems] + [""]
+
+        lines += [f"## New signals: {len(self.new_signals)}", ""]
+        if self.new_signals:
+            lines += ["| Firm | Match | Trigger | Date | Source |", "|---|---|---|---|---|"]
+            for s in self.new_signals:
+                name = (self.by_id.get(s["account_id"], {}).get("firm_name")
+                        or s["firm_name_raw"] or "(unclear)")
+                lines.append(f"| {cell(name)} | {s['match_status']} | "
+                             f"{s['trigger_type'] or '-'} | {s['event_date']} | "
+                             f"[{cell(s['source_name'])}]({s['source_url']}) |")
+            lines.append("")
+
+        lines += [f"## New accounts: {len(self.new_accounts)}", ""]
+        lines += [f"* {cell(a['firm_name'])} ({a['website_domain'] or 'no website'}, "
+                  f"{a['hq_country'] or 'country unknown'})" for a in self.new_accounts]
+        lines.append("")
+
+        if tiers_after is not None:
+            changes = [(i, self.tiers_before.get(i, ""), t) for i, t in tiers_after.items()
+                       if self.tiers_before.get(i, "") != t]
+            lines += [f"## Tier changes: {len(changes)}", ""]
+            for acc_id, before, after in changes:
+                name = self.by_id.get(acc_id, {}).get("firm_name", acc_id)
+                lines.append(f"* {cell(name)}: {before or 'new'} → {after or 'none'}")
+            lines.append("")
+
+        review_link = review_tab_link()
+        lines += [f"## Review items: {len(self.review_items)} ({review_added} new rows)", "",
+                  f"Decide them in the [Review tab]({review_link}).", ""]
+        lines += [f"* **{cell(r['firm_name'])[:60]}**: {cell(r['reason'])[:160]}"
+                  for r in self.review_items]
+        lines.append("")
+
+        if self.unclear_registry:
+            lines += [f"## Unclear Companies House registrations: "
+                      f"{len(self.unclear_registry)} (not written)", "",
+                      "; ".join(cell(n) for n in self.unclear_registry), ""]
+
+        if self.form_d_not_written:
+            lines += [f"SEC Form D not written: {self.form_d_not_written.get('US', 0)} US "
+                      f"VC funds (kept for the US expansion).", ""]
+
+        lines += ["## Per source", "",
+                  "| Source | Fetched | New | Passed filter | Signals | Review | Status |",
+                  "|---|---:|---:|---:|---:|---:|---|"]
+        for name, st in self.stats.items():
+            sigs = [s for s in self.new_signals if s.get("_source") == name]
+            written = sum(1 for s in sigs if s["match_status"] != "needs_review")
+            review_n = len(sigs) - written
+            status = f"❌ {cell(self.failed[name])}" if name in self.failed else "ok"
+            lines.append(f"| {name} | {st['fetched']} | {st['new']} | "
+                         f"{st['passed filter']} | {written} | {review_n} | {status} |")
+        lines += ["", f"**Run cost (Haiku):** ${self.cost:.4f}", ""]
+        return "\n".join(lines)
+
+
+def review_tab_link():
+    """Link straight to the Review tab. Opening it still needs Google access."""
+    try:
+        gid = sheet.tab("Review").id
+    except Exception:
+        gid = 0
+    return (f"https://docs.google.com/spreadsheets/d/{os.environ.get('GOOGLE_SHEET_ID', '')}"
+            f"/edit#gid={gid}")
+
+
+def write_job_summary(markdown):
+    """On GitHub Actions, show the digest on the run's page. Locally, do nothing."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(markdown + "\n")
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -497,6 +590,29 @@ def main():
         tiers_after = score.run(report=False)
     run.digest(review_added, tiers_after)
 
+    # One broken source is reported but the run carries on. If nothing could be
+    # fetched, or every Haiku call failed (e.g. a bad API key), the job must fail
+    # so GitHub emails Zaki.
+    problems = []
+    if run.failed and len(run.failed) == len(args.sources):
+        problems.append("Every source failed to fetch.")
+    if results and all(r.get("category") == "error" for r in results):
+        problems.append(f"Every Haiku call failed ({results[0].get('summary', '')[:150]}).")
+    write_job_summary(run.summary_markdown(review_added, tiers_after, problems))
+    if problems:
+        print("\nRUN FAILED: " + " ".join(problems))
+        sys.exit(1)
+
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        # A crash (Sheet unreachable, bad credentials...) still leaves a note on the
+        # run's page; re-raising makes the job fail. Query strings are cut so no key
+        # in a URL reaches the summary.
+        message = re.sub(r"\?\S*", "", str(e))[:300]
+        write_job_summary(f"# Weekly fund monitor, {TODAY.isoformat()}\n\n"
+                          f"## ❌ Run crashed\n\n{type(e).__name__}: {message}\n\n"
+                          "See the job log for details.")
+        raise
