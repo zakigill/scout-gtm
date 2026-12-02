@@ -181,7 +181,17 @@ HAIKU_PRICE_OUT_PER_M = 0.50
 
 # Google Alerts delivered as RSS (one URL per alert). Zaki pastes them in; see
 # docs/google-alerts.md for the recommended queries.
-GOOGLE_ALERTS_FEEDS = []
+GOOGLE_ALERTS_FEEDS = [
+    "https://www.google.com/alerts/feeds/04836078398453108871/2299712536889277477",
+    "https://www.google.com/alerts/feeds/04836078398453108871/11223248215951975377",
+    "https://www.google.com/alerts/feeds/04836078398453108871/3657762467013814872",
+    "https://www.google.com/alerts/feeds/04836078398453108871/14934641752765728189",
+    "https://www.google.com/alerts/feeds/04836078398453108871/4465626911871648122",
+    "https://www.google.com/alerts/feeds/04836078398453108871/10964697040848831409",
+    "https://www.google.com/alerts/feeds/04836078398453108871/722198907601869282",
+    "https://www.google.com/alerts/feeds/04836078398453108871/4683731828254359940",
+    "https://www.google.com/alerts/feeds/04836078398453108871/9692002964477799605",
+]
 
 # SEC EDGAR. SEC asks for at most 10 requests a second; this pause keeps us near 8.
 SEC_REQUEST_PAUSE_S = 0.12
