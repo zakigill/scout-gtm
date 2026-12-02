@@ -15,6 +15,12 @@ Tick the box when a step's "Done when" is true. Project rules are in CLAUDE.md.
 ## Step 1: Build the company universe (build_universe.py)
 Read the PitchBook export and write one Accounts row per in-ICP firm.
 
+Note (2 Dec 2026): the PitchBook export is NOT an exhaustive list of European VCs. It is
+limited by the filters Gav had on the search at the time (downloaded 11 Oct 2026), so
+well-known VCs such as Balderton, Atomico, Index, Seedcamp and LocalGlobe are missing.
+Firms outside the seed enter Accounts only through signals (step 3) unless the seed is
+topped up.
+
 * Keep: primary investor type Venture Capital; HQ sub-region in config.REGIONS.
 * Drop: Investor Status "Out of Business" or "Acquired/Merged".
 * Set status:

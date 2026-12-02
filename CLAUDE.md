@@ -143,6 +143,13 @@ decision, decided_at
 * account_id: `pb_<PitchBook Investor ID>` for seed firms (e.g. pb_56355-94);
   `ac_<8-char hash of website_domain or normalised name>` for firms found later.
   Every other tab links to account_id, never to the firm name.
+* The PitchBook seed is NOT an exhaustive list of European VCs. It reflects the filters
+  Gav (Gavin O'Reilly) had on the search when he downloaded it on 11 Oct 2026 (header says
+  only "Investor Location: Europe; Investor Type: Venture Capital", but 1,704 firms is far
+  fewer than PitchBook holds). It includes raising and non-raising firms (337 with an open
+  fund). Many well-known VCs are absent (checked 2 Dec 2026: e.g. Balderton, Atomico, Index,
+  Seedcamp, LocalGlobe, Speedinvest, Point Nine, Earlybird, Creandum, Lakestar). Never assume
+  a firm missing from the seed was filtered out on purpose: it may simply not be in the file.
 * The Accounts universe is NOT a whitelist. The PitchBook seed is a starting point only. A clear
   VC fund signal for a firm not yet in Accounts must ADD that firm (after a quick website check):
   first_source = the signal's source, needs_enrichment = yes, scored like any other account.
