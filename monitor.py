@@ -36,11 +36,17 @@ import sheet
 from build_universe import exclusion_for, load_exclusions
 from classify import classify_items
 from matching import match_firm, normalise_domain, normalise_name
-from sources import companies_house, realdeals, rss
+from sources import (bbb, clay_inbox, companies_house, eif, google_alerts, realdeals,
+                     rss, sec_form_d)
 from website import find_website
 
 TODAY = datetime.date.today()
-SOURCES = {"rss": rss, "realdeals": realdeals, "companies_house": companies_house}
+SOURCES = {"rss": rss, "realdeals": realdeals, "companies_house": companies_house,
+           "google_alerts": google_alerts, "sec_form_d": sec_form_d, "eif": eif,
+           "bbb": bbb, "clay_inbox": clay_inbox}
+# Sources whose items skip the keyword filter: registry names, structured filings and
+# alerts Zaki has already chosen in Clay.
+NO_KEYWORD_FILTER = {"companies_house", "sec_form_d", "clay_alert"}
 
 # What a signal does to the account's status. "other" leaves it alone.
 STATUS_FOR_TRIGGER = {
@@ -83,8 +89,8 @@ def candidates(accounts):
 
 
 def passes_keywords(item):
-    if item["source_type"] == "companies_house":
-        return True  # already filtered on fund-like names at the source
+    if item["source_type"] in NO_KEYWORD_FILTER:
+        return True
     text = f"{item['title']} {item['summary']}"
     return any(re.search(p, text, re.IGNORECASE) for p in config.NEWS_KEYWORD_PATTERNS)
 
@@ -112,6 +118,7 @@ def signal_row(item, res, account_id, match_status):
         "target_m": "" if res.get("target_m") is None else res["target_m"],
         "currency": res.get("currency", ""),
         "trigger_summary": summary,
+        "_source": item.get("_source", ""),  # for the digest only; not a Sheet column
     }
 
 
@@ -168,6 +175,12 @@ class Run:
         self.applied_reviews = []
         self.skipped = Counter()
         self.unclear_registry = []
+        self.form_d_not_written = Counter()  # SEC VC funds outside targets (US expansion)
+        self.form_d_name_only = []           # ...whose name matches an account anyway
+        self.clay_rows = {}                  # Clay Inbox row -> signal_id ("" if none)
+        # Per source: fetched, new (not already in Signals), passed the keyword filter,
+        # classified by Haiku.
+        self.stats = {}
         self.cost = 0.0
         self._dropped = None
 
@@ -220,19 +233,30 @@ class Run:
     def fetch(self, since, source_names):
         items = []
         for name in source_names:
+            self.stats[name] = Counter()
             try:
-                items += SOURCES[name].fetch(since)
+                got = SOURCES[name].fetch(since)
             except Exception as e:  # one broken source must not stop the others
                 print(f"  {name}: FAILED ({e})")
+                self.stats[name]["failed"] = 1
+                continue
+            for it in got:
+                it["_source"] = name
+            self.stats[name]["fetched"] = len(got)
+            items += got
         fresh, urls = [], set()
         for it in items:
             if not it["url"] or it["url"] in self.seen_urls or it["url"] in urls:
                 self.skipped["already in Signals / duplicate"] += 1
+                if "clay_row" in it:
+                    self.clay_rows[it["clay_row"]] = ""  # nothing new: mark it read
                 continue
             urls.add(it["url"])
+            self.stats[it["_source"]]["new"] += 1
             if not passes_keywords(it):
                 self.skipped["no fund keywords"] += 1
                 continue
+            self.stats[it["_source"]]["passed filter"] += 1
             fresh.append(it)
         return fresh
 
@@ -246,6 +270,10 @@ class Run:
             return
         firm = (res.get("firm_name") or "").strip()
         cands = candidates(self.accounts)
+
+        if "firm_candidates" in item:
+            self._handle_form_d(item, res, cands)
+            return
 
         if (cat == "unsure" or not firm) and item["source_type"] == "companies_house":
             # A bare registry name is usually PE, property or family money; asking
@@ -299,6 +327,36 @@ class Run:
             self._needs_review(item, res, firm, None,
                                "New VC firm, website not confirmed: check before adding")
 
+    def _handle_form_d(self, item, res, cands):
+        """SEC Form D. Only filings with a European link (fund or a related person with
+        an address in a target country) can become signals; the rest are counted.
+        Within those: an exact manager match -> matched signal, otherwise Review."""
+        if not item["european_link"]:
+            key = "US" if item["us_address"] else (item["country"].title() or "unknown")
+            self.form_d_not_written[key] += 1
+            for name in item["firm_candidates"]:
+                if match_firm(name, "", cands)[0] == "matched":
+                    self.form_d_name_only.append(f"{item['title']} ({item['country'].title()})")
+                    break
+            return
+        close = None
+        for name in item["firm_candidates"]:
+            status, rec = match_firm(name, "", cands)
+            if status == "matched":
+                self._matched(item, dict(res, firm_name=name), rec)
+                return
+            if status == "needs_review" and close is None:
+                close = (name, rec)
+        firm = item["firm_candidates"][0] if item["firm_candidates"] else item["title"]
+        where = ", ".join(item["european_link"])
+        if close:
+            self._needs_review(item, dict(res, firm_name=close[0]), close[0], close[1],
+                               f"Form D VC fund ({where} address): manager name close "
+                               "to an existing account")
+        else:
+            self._needs_review(item, res, firm, None,
+                               f"Form D VC fund ({where} address): manager not in Accounts")
+
     def _same_event_seen(self, account_id, event_date):
         """True if this firm already has a signal within SAME_EVENT_DAYS of this one."""
         try:
@@ -348,6 +406,7 @@ class Run:
         if self.new_signals or self.new_accounts:
             sheet.write_tab("Accounts", self.acc_header, self.accounts)
         review.mark_applied(self.applied_reviews)
+        clay_inbox.mark_processed(self.clay_rows)
         return added
 
     def digest(self, review_added, tiers_after):
@@ -375,7 +434,27 @@ class Run:
         if self.unclear_registry:
             print(f"Unclear Companies House names, not written ({len(self.unclear_registry)}): "
                   + "; ".join(self.unclear_registry))
+        if self.form_d_not_written:
+            us = self.form_d_not_written.get("US", 0)
+            other = {k: v for k, v in self.form_d_not_written.items() if k != "US"}
+            print(f"SEC Form D, not written: {us} US VC Form Ds in this window "
+                  f"(kept for the US expansion)" + (f"; elsewhere: {other}" if other else ""))
+            if self.form_d_name_only:
+                print(f"  of which the name matches an account but no address is in a "
+                      f"target country ({len(self.form_d_name_only)}, not written): "
+                      + "; ".join(self.form_d_name_only))
         print("Not written:", dict(self.skipped) or "nothing")
+
+        print("\nPer source:")
+        print(f"  {'source':16} {'fetched':>7} {'new':>5} {'passed':>6} {'Haiku':>5} "
+              f"{'signals':>7} {'review':>6}")
+        for name, st in self.stats.items():
+            sigs = [s for s in self.new_signals if s.get("_source") == name]
+            written = sum(1 for s in sigs if s["match_status"] != "needs_review")
+            review_n = sum(1 for s in sigs if s["match_status"] == "needs_review")
+            note = "  FAILED" if st.get("failed") else ""
+            print(f"  {name:16} {st['fetched']:>7} {st['new']:>5} {st['passed filter']:>6} "
+                  f"{st['classified']:>5} {written:>7} {review_n:>6}{note}")
         print(f"Run cost (Haiku): ${self.cost:.4f}")
 
 
@@ -394,10 +473,20 @@ def main():
 
     print(f"\nFetching items since {since}:")
     items = run.fetch(since, args.sources)
-    print(f"\nTo classify: {len(items)} new items with fund keywords")
-    results, run.cost = classify_items(items)
-    for item, res in sorted(zip(items, results), key=handling_order):
+    # Structured items (SEC Form D) arrive already classified; the rest go to Haiku.
+    ready = [it for it in items if "result" in it]
+    to_classify = [it for it in items if "result" not in it]
+    print(f"\nTo classify with Haiku: {len(to_classify)} items "
+          f"(+ {len(ready)} structured filings, no AI)")
+    results, run.cost = classify_items(to_classify)
+    for it in to_classify:
+        run.stats[it["_source"]]["classified"] += 1
+    pairs = list(zip(to_classify, results)) + [(it, it["result"]) for it in ready]
+    for item, res in sorted(pairs, key=handling_order):
         run.handle(item, res)
+        if "clay_row" in item and res.get("category") != "error":
+            written = [s for s in run.new_signals if s["source_url"] == item["url"]]
+            run.clay_rows[item["clay_row"]] = written[0]["signal_id"] if written else ""
 
     review_added = run.write()
     tiers_after = None

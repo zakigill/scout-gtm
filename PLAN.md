@@ -197,7 +197,67 @@ Part A (2 Dec 2026): framework + Companies House + RSS.
       shows no open fund and the Sifted story gave no fund number, so score.py cannot
       tell it is raising Fund II (funds_closed 1 + 1) and gives 0 fund points. Fix to
       decide: when a signal makes a firm raising_now, use funds_closed + 1.
-* [ ] Part B: Clay alerts, Google Alerts RSS, SEC Form D, EIF / BBB.
+Part B (2 Dec 2026): four more sources. DONE: dry run reviewed by Zaki, real run done,
+committed and pushed. Monday schedule still OFF.
+* [x] sources/google_alerts.py (google_alert): reads config.GOOGLE_ALERTS_FEEDS (empty
+      until Zaki pastes the feeds in), unwraps google.com/url redirects. 8 recommended
+      queries + exact setup clicks in docs/google-alerts.md.
+* [x] sources/sec_form_d.py (sec_form_d): EDGAR daily form index (the path is
+      daily-index/YYYY/QTRn/form.YYYYMMDD.idx, no "/form/" folder), forms D and D/A,
+      each primary_doc.xml read, kept if Pooled Investment Fund + Venture Capital Fund.
+      No Haiku. New D -> new_vehicle; D/A -> other with total amount sold in amount_m.
+      SEC_USER_AGENT in .env, .env.example and the workflow env; ~8 requests/second.
+      Rule added after the first test: a filing counts only with a European link (fund
+      or a related person with an address in a target country). Name-only matching
+      produced false matches (US "Mission" fund -> Spanish Mission; "TA", "AP" fuzzy
+      hits). Everything else is counted for the US expansion.
+      Note: a few VC funds file as "Other Investment Fund" (1 in 56 on 30 Nov, 1EP
+      Ventures II) and are missed by the fund-type filter.
+      Speed: one request per filing, ~13 min for 14 days, ~7 min for the weekly 8 days.
+* [x] sources/eif.py (eif_bbb): no RSS and no public list of funds EIF backs; reads the
+      press-release sitemap (allowed by robots.txt), shortlists by last-modified date and
+      keeps pages whose own publication date is in the window.
+* [x] sources/bbb.py (eif_bbb): BBB's site, including Venture Link (its list of funds),
+      is behind a Cloudflare bot check (403) and is not read. Uses GOV.UK's official BBB
+      news feed instead (16 items back to 2019; low yield). Venture Link can be watched
+      via Google Alert 7 or a Clay scraper (docs).
+* [x] sources/clay_inbox.py (clay_alert): new Sheet tab "Clay Inbox" created (10
+      columns). Unprocessed rows -> Haiku -> processed / processed_at / signal_id filled
+      after a real run; rows never deleted. Setup and column mapping in docs/clay-alerts.md.
+* [x] Classifier: a public body committing to a VC fund = vc_fund_event for the manager
+      (first_close unless final). 5 real EIF/BBB items added (55 in the test set): all 5
+      right. Overall 49/55 (89%), VC precision 21/22 (Coniston Capital, a PE firm, called
+      VC once), recall 21/22. Evidence check now accepts quotes shortened with "...".
+* [x] Dry run --days 14 (2 Dec 2026), Haiku $0.008:
+      | source          | fetched | new | passed filter | Haiku | signals | review |
+      | rss             |      44 |  43 |             4 |     4 |       0 |      0 |
+      | realdeals       |       0 |   0 |             0 |     0 |       0 |      0 |
+      | companies_house |      20 |  16 |            16 |    16 |       0 |      0 |
+      | google_alerts   |       0 |   0 |             0 |     0 |       0 |      0 |
+      | sec_form_d      |     388 | 387 |           387 |     0 |       0 |      6 |
+      | eif             |       1 |   1 |             1 |     1 |       0 |      0 |
+      | bbb             |       0 |   0 |             0 |     0 |       0 |      0 |
+      | clay_inbox      |       0 |   0 |             0 |     0 |       0 |      0 |
+      SEC: 2,273 Form D filings, 388 VC funds; 6 with a European link -> Review (Balderton
+      Capital IX and Growth II via Luxembourg; Nextech x4, Swiss/Luxembourg); 363 US VC
+      Form Ds counted, not written. Zaki's Review decision on Nauta was applied in the dry
+      run: new account Nauta (nautacapital.com) with its 2 Companies House signals.
+      Yielded nothing in this window: Real Deals (dormant since Aug 2024), BBB (no GOV.UK
+      item in 14 days), Google Alerts (no feeds yet), Clay Inbox (empty), EU-Startups
+      (switched on a Cloudflare bot check on 2 Dec: 403; Google Alert stand-in in docs).
+* [x] Real run 2 Dec 2026 (8-day lookback, Haiku $0.0099; SEC read 1,215 Form Ds, 225
+      VC funds): 7 new Signals rows (Signals now 13). Nauta: Zaki's Review approval
+      applied -> new account ac_ac2199d5 Nauta (nautacapital.com, first_source
+      companies_house, raising_now, Tier C: country unknown so no geography points)
+      with its 2 Companies House signals. 5 SEC Form Ds to Review (3 new rows): Balderton
+      Capital IX + Growth II (Luxembourg; Balderton is not in the PitchBook export) and
+      Nextech x3 (Swiss/Luxembourg). 209 US VC Form Ds counted, not written. EU-Startups
+      was readable again (39 items): its Cloudflare block on 2 Dec was temporary. EIF 1
+      item (not a VC commitment), BBB / Google Alerts / Clay Inbox / Real Deals: 0.
+* [ ] Zaki: decide the Balderton and Nextech Review rows; paste Google Alert feeds into
+      config.GOOGLE_ALERTS_FEEDS; set up the Clay push; add SEC_USER_AGENT as a GitHub
+      secret before the schedule goes back on.
+* [ ] Optional: fetch SEC filings a few at a time (2-3x faster, same results).
 * [ ] Switch the Monday schedule back on (NOT yet).
 
 ## Step 4: Prospects and LinkedIn URLs (Tier A first)
@@ -244,6 +304,18 @@ and name_drop_used. Adjust scoring weights and copy.
       * Messaging: US-specific name-drops (US customers, if any) and the endowment angle.
 * [ ] Confirm which of the 29 drafted T1s in Clay_T1_LinkedIn_messages.xlsx were sent.
 * [ ] Confirm where Clay alerts land today (Clay table, email, Slack) for step 3.
+* [ ] General testing of the whole pipeline once steps 3 to 4 run end to end: spot-check
+      a sample of firms from source to Accounts to People, and list improvements. Key
+      question: are the people returned for each firm sufficient (right roles: IR /
+      fundraising owner, partners, daily-user juniors; enough per firm; nobody missing)?
+* [ ] Review agent: a scheduled Claude task (runs on the Claude plan, no API bill) every
+      Monday after the monitor, using Sonnet (Opus is overkill, Haiku too weak for multi-step
+      checks). It reads new Review tab rows, does a few web searches per item (real website,
+      VC vs PE / CVC / public fund, single-LP check) and fills a suggested decision, a one-line
+      reason and evidence links. Zaki still makes the final call. If volume grows (e.g. US
+      expansion), move it into monitor.py as a small Python agent with Sonnet and capped searches.
+* [ ] Clay paid month runs 17 Nov to 17 Dec 2026 ($185, Launch credits). Use the credits
+      on step 4 LinkedIn URL misses before then; cancel before 17 Dec if not renewing.
 
 ## Housekeeping
 * Replace the connection-test monitor.py before running it again (it writes to Accounts).

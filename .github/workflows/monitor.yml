@@ -31,4 +31,5 @@ jobs:
           COMPANIES_HOUSE_API_KEY: ${{ secrets.COMPANIES_HOUSE_API_KEY }}
           GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
           GOOGLE_APPLICATION_CREDENTIALS: service-account.json
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python monitor.py

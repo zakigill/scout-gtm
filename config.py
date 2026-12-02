@@ -176,3 +176,28 @@ COMPANIES_HOUSE_FUND_NAME_PATTERNS = [
 # Haiku 5.5 list prices, US$ per million tokens, used to log what each run cost.
 HAIKU_PRICE_IN_PER_M = 0.10
 HAIKU_PRICE_OUT_PER_M = 0.50
+
+# --- Step 3 part B sources -----------------------------------------------------
+
+# Google Alerts delivered as RSS (one URL per alert). Zaki pastes them in; see
+# docs/google-alerts.md for the recommended queries.
+GOOGLE_ALERTS_FEEDS = []
+
+# SEC EDGAR. SEC asks for at most 10 requests a second; this pause keeps us near 8.
+SEC_REQUEST_PAUSE_S = 0.12
+SEC_FUND_TYPES = ["Venture Capital Fund"]  # Form D investmentFundType values kept
+# Form D "stateOrCountryDescription" values that count as target countries.
+SEC_TARGET_COUNTRIES = {c.upper() for c in EUROPE_COUNTRIES | set(EXTRA_COUNTRIES)}
+
+# EIF has no feed: its press-release sitemap lists every release (with a "last
+# modified" date, not the publication date, so each page's own date is checked).
+EIF_PRESS_SITEMAP = "https://www.eif.org/sitemaps/dynamic/page/media/press/release.xml"
+# British Business Bank's own site (incl. the Venture Link fund list) sits behind a
+# Cloudflare bot check that blocks scripts. GOV.UK republishes its press releases.
+BBB_GOVUK_FEED = ("https://www.gov.uk/search/news-and-communications.atom"
+                  "?organisations%5B%5D=british-business-bank")
+
+# Sheet tab that Clay pushes alert rows into (see docs/clay-alerts.md).
+CLAY_INBOX_TAB = "Clay Inbox"
+CLAY_INBOX_HEADER = ["received_at", "firm_name", "website", "headline", "url",
+                     "alert_type", "raw_text", "processed", "processed_at", "signal_id"]

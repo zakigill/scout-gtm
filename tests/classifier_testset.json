@@ -643,5 +643,71 @@
    "new_vehicle"
   ],
   "expected_firm": "Nauta"
+ },
+ {
+  "source_name": "EIF",
+  "title": "EIF pledges €20m to new Swedish fund to support Nordic game developers",
+  "summary": "EIF commits 225m Swedish kronor to venture capital fund Behold Ventures to boost Nordic gaming industry.",
+  "url": "https://www.eif.org/press/all/nordic-game-developers-to-get-financing-support-as-eif-pledges-eur20-million-to-new-swedish-fund",
+  "published": "",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "first_close"
+  ],
+  "expected_firm": "Behold Ventures"
+ },
+ {
+  "source_name": "EIF",
+  "title": "EIF announces €40 million investment in Keen Venture Partners",
+  "summary": "Backed by the InvestEU programme, this is the EIF's first investment in a dedicated European defence and security fund.",
+  "url": "https://www.eif.org/press/all/eif-announces-eur40-million-investment-in-keen-venture-partners-european-defence-and-security-tech-fund-under-investeu",
+  "published": "",
+  "expected_category": [
+   "vc_fund_event"
+  ],
+  "expected_trigger": [
+   "first_close",
+   "final_close"
+  ],
+  "expected_firm": "Keen Venture Partners"
+ },
+ {
+  "source_name": "EIF",
+  "title": "EIF and CDP Equity jointly invest € 200m in the PIMCO European Data Centre Opportunity Fund",
+  "summary": "The EIF signs a cornerstone investment of €150m to expand digital infrastructure across Europe under InvestEU.",
+  "url": "https://www.eif.org/press/all/eif-and-cdp-equity-jointly-invest-eur200-million-in-the-pimco-european-data-centre-opportunity-fund-to-expand-digital-infrastructure-across-europe",
+  "published": "",
+  "expected_category": [
+   "pe_or_other_fund"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "EIF",
+  "title": "EIF guarantee unlocks €178 million in new lending for Nordic SMEs through Danske Bank",
+  "summary": "Danske Bank signed a guarantee agreement making up to €178m available in fresh financing for SMEs in the Nordic countries.",
+  "url": "https://www.eif.org/press/all/eif-guarantee-unlocks-eur178-million-in-new-lending-for-nordic-smes-through-danske-bank",
+  "published": "",
+  "expected_category": [
+   "other"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
+ },
+ {
+  "source_name": "British Business Bank",
+  "title": "Sovereign AI and British Business Bank invest in British firm developing the next generation of AI hardware",
+  "summary": "UK Government’s Sovereign AI and the British Business Bank back Fractile - a Bristol and London based frontier AI hardware firm developing advanced chips",
+  "url": "https://www.gov.uk/government/news/sovereign-ai-and-british-business-bank-invest-in-british-firm-developing-the-next-generation-of-ai-hardware",
+  "published": "",
+  "expected_category": [
+   "startup_round",
+   "other"
+  ],
+  "expected_trigger": [],
+  "expected_firm": ""
  }
 ]

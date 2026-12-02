@@ -45,7 +45,9 @@ Full detail in docs/scout-context.md, section 2. For the code:
   plus a manual "Run workflow" button).
 * Secrets: `.env` locally, GitHub Actions secrets in the cloud. Keys: ANTHROPIC_API_KEY,
   COMPANIES_HOUSE_API_KEY, GOOGLE_SHEET_ID, GOOGLE_APPLICATION_CREDENTIALS
-  (points to `service-account.json`).
+  (points to `service-account.json`), SEC_USER_AGENT (SEC EDGAR requires a name and
+  contact email, e.g. "Scout GTM zaki@scout-vc.app"; also needed as a GitHub secret).
+  `.env.example` lists the keys with no values.
 
 ### Hard rules on secrets and data
 
@@ -56,7 +58,8 @@ Full detail in docs/scout-context.md, section 2. For the code:
 
 ## System of record: Google Sheet "scout-gtm"
 
-Sheet ID comes from GOOGLE_SHEET_ID. Four working tabs, plus Review (below) and Exclusions (described under Data files). Always address tabs by name, never by
+Sheet ID comes from GOOGLE_SHEET_ID. Four working tabs, plus Review (below), Exclusions (described under Data files) and
+Clay Inbox (below). Always address tabs by name, never by
 position (`.sheet1` is wrong). Header row is row 1; data starts row 2.
 
 **Accounts** (one row per firm, the company universe; includes firms not raising now)
@@ -80,6 +83,12 @@ name_drop_firms, t1_draft, t1_approved, owner, notes
 **Touches** (one row per message or invite; append only)
 touch_id, date, person_id, account_id, channel, touch_type, message_text, opener_type,
 name_drop_used, outcome, sent_by
+
+**Clay Inbox** (one row per Clay alert; Clay appends, the monitor marks; never delete)
+received_at, firm_name, website, headline, url, alert_type, raw_text, processed,
+processed_at, signal_id
+* Clay fills the first seven columns (docs/clay-alerts.md). monitor.py reads rows with
+  a blank `processed`, then sets processed = yes, processed_at and signal_id (if any).
 
 **Review** (one row per thing a script was unsure about; Zaki picks the decision)
 review_id, created, type, firm_name, account_id, possible_match, reason, source_link,
@@ -219,13 +228,20 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
 * `matching.py`: the ONE place that decides matched / new_account / needs_review for a firm
   (domain first, then normalised name). Used by build_universe.py and monitor.py alike.
 * `build_universe.py`: step 1. `score.py`: step 2. `monitor.py`: step 3.
-* `sources/`: one module per signal source (companies_house.py, rss.py, sec_form_d.py ...).
+* `sources/`: one module per signal source, each with fetch(since) -> items.
+  Source -> source_type: companies_house.py -> companies_house; rss.py and
+  realdeals.py -> news_rss; google_alerts.py -> google_alert; sec_form_d.py ->
+  sec_form_d (structured, no Haiku); eif.py and bbb.py -> eif_bbb; clay_inbox.py ->
+  clay_alert. All are values already in the source_type dropdown.
 
 ## Current state
 
 * Step 1 built: `build_universe.py` (Accounts from PitchBook) and `import_prior.py`
   (prior lists into People/Accounts). Shared code: `config.py`, `sheet.py`, `matching.py`.
 * Step 2 built: `score.py` (`score.run()` is also called by monitor.py).
+* Step 3 part B built: Google Alerts (feeds in config.GOOGLE_ALERTS_FEEDS, setup in
+  docs/google-alerts.md), SEC Form D, EIF (press sitemap), BBB (GOV.UK feed; BBB's own
+  site and Venture Link block scripts), Clay Inbox (docs/clay-alerts.md).
 * Step 3 part A built: `monitor.py` (real monitor, replaces the connection test),
   `classify.py` (Haiku), `website.py` (website check), `sources/` (companies_house,
   rss, realdeals), `tests/test_classifier.py` (50 labelled headlines; re-run after any

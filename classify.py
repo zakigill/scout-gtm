@@ -26,11 +26,16 @@ For each item decide the category:
 * vc_fund_event: a VC firm (including seed funds, solo GPs, corporate VC funds raising \
 from outside LPs, and venture studios with a fund) launches, raises, closes or registers \
 a VC fund or fund vehicle. The firm is the fund manager, not a startup.
+  A public body (EIF, EIB, British Business Bank, a national development bank) \
+committing money TO a VC fund is also a vc_fund_event: the firm is the fund's manager, \
+never the public body, and trigger_type is first_close unless the text says the fund \
+reached its final close.
 * startup_round: a company (startup or scale-up) raises money from investors. VC firms \
 named as investors in a round do NOT make it a fund event.
 * pe_or_other_fund: a fund event by a private equity / buyout, infrastructure, real \
-estate, private credit, hedge fund, secondaries or fund-of-funds manager, or by a \
-government / public body or development bank.
+estate, private credit, hedge fund, secondaries or fund-of-funds manager, or a \
+government / public body launching its own programme (not a commitment to a named VC \
+fund).
 * other: anything else (opinion, interviews, reports, hires, exits, M&A, product news).
 * unsure: you cannot tell from the text which of the above it is.
 
@@ -108,8 +113,19 @@ def _squash(text):
 
 
 def evidence_found(evidence, item):
-    """True if the quote really appears in the item (ignoring case, spaces, quote marks)."""
-    return bool(evidence.strip()) and _squash(evidence) in _squash(item_text(item))
+    """True if the quote really appears in the item (ignoring case, spaces, quote marks).
+
+    A quote shortened with "..." passes if every piece appears word for word, in order.
+    """
+    text = _squash(item_text(item))
+    pieces = [p.strip() for p in re.split(r"\.\.\.|…", _squash(evidence)) if p.strip()]
+    position = 0
+    for piece in pieces:
+        found = text.find(piece, position)
+        if found < 0:
+            return False
+        position = found + len(piece)
+    return bool(pieces)
 
 
 def classify_item(item):
