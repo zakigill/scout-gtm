@@ -193,8 +193,12 @@ GOOGLE_ALERTS_FEEDS = [
     "https://www.google.com/alerts/feeds/04836078398453108871/9692002964477799605",
 ]
 
-# SEC EDGAR. SEC asks for at most 10 requests a second; this pause keeps us near 8.
+# SEC EDGAR. SEC asks for at most 10 requests a second. Requests are spaced at least
+# this far apart across all workers together, which keeps us near 8 a second.
 SEC_REQUEST_PAUSE_S = 0.12
+# Filings read at the same time. One at a time spends most of its time waiting for
+# SEC's reply (2-3 requests a second); 4 lets the shared spacing above set the pace.
+SEC_WORKERS = 4
 SEC_FUND_TYPES = ["Venture Capital Fund"]  # Form D investmentFundType values kept
 # Form D "stateOrCountryDescription" values that count as target countries.
 SEC_TARGET_COUNTRIES = {c.upper() for c in EUROPE_COUNTRIES | set(EXTRA_COUNTRIES)}

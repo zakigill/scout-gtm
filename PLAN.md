@@ -262,7 +262,13 @@ committed and pushed. Monday schedule still OFF.
       item (not a VC commitment), BBB / Google Alerts / Clay Inbox / Real Deals: 0.
 * [x] Google Alert feeds: Zaki's 9 alerts in config.GOOGLE_ALERTS_FEEDS (2 Dec 2026).
 * [ ] Zaki: decide the Balderton and Nextech Review rows; set up the Clay push.
-* [ ] Optional: fetch SEC filings a few at a time (2-3x faster, same results).
+* [x] SEC filings read 4 at a time (config.SEC_WORKERS) with one shared spacing, so
+      all together stay near 8 requests a second (measured: at most 9 in any second;
+      SEC's limit is 10). Same items in the same order as one at a time (45 VC funds,
+      1-2 Dec). Gain depends on how fast SEC answers: on 3 Dec it answered fast and
+      one at a time already ran at ~7.5/s, so no difference; on 2 Dec it ran at ~3/s,
+      where this is ~2.5x faster. Floor: ~1,200 weekly filings / 8 per second, about
+      2.5 minutes.
 
 ### Part C: Monday schedule on, private summary. DONE (3 Dec 2026)
 * [x] Digest written to the GitHub job summary ($GITHUB_STEP_SUMMARY) as markdown:

@@ -23,7 +23,9 @@ import datetime
 import html
 import os
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
@@ -47,9 +49,32 @@ def _session():
     return s
 
 
-def _get(session, url):
-    time.sleep(config.SEC_REQUEST_PAUSE_S)
-    r = session.get(url, timeout=30)
+class _Spacing:
+    """Keeps requests at least SEC_REQUEST_PAUSE_S apart across all threads, so
+    reading several filings at once never goes over SEC's limit."""
+
+    def __init__(self, gap):
+        self.gap = gap
+        self.lock = threading.Lock()
+        self.next_slot = 0.0
+
+    def wait(self):
+        with self.lock:
+            now = time.monotonic()
+            slot = max(now, self.next_slot)
+            self.next_slot = slot + self.gap
+        time.sleep(max(0.0, slot - now))
+
+
+_spacing = _Spacing(config.SEC_REQUEST_PAUSE_S)
+_local = threading.local()  # one requests session per thread (sessions are not shared)
+
+
+def _get(url):
+    if not hasattr(_local, "session"):
+        _local.session = _session()
+    _spacing.wait()
+    r = _local.session.get(url, timeout=30)
     r.raise_for_status()
     return r.text
 
@@ -154,38 +179,52 @@ def _is_us_state(country):
     return country.upper() in US_STATES
 
 
-def fetch(since):
-    session = _session()
+def _filings(since):
+    """Every D and D/A in the daily indexes since `since`: (form, cik, filed, path)."""
+    _session()  # fail early with a clear message if SEC_USER_AGENT is missing
     today = datetime.date.today()
-    items, filings, day = [], 0, since
+    rows, day = [], since
     while day <= today:
         if day.weekday() < 5:
             q = (day.month - 1) // 3 + 1
             url = f"{ARCHIVES}/daily-index/{day.year}/QTR{q}/form.{day:%Y%m%d}.idx"
             try:
-                index = _get(session, url)
+                index = _get(url)
             except requests.HTTPError:
                 index = ""  # holidays and today's not-yet-published index
             for line in index.splitlines():
                 m = ROW.match(line)
-                if not m:
-                    continue
-                form, _, cik, filed, path = m.groups()
-                filings += 1
-                if filings % 200 == 0:
-                    # This step takes minutes (one request per filing): show it moving.
-                    print(f"    SEC: {filings} filings read ({day}), "
-                          f"{len(items)} VC funds so far", flush=True)
-                acc = re.search(r"(\d{10}-\d{2}-\d{6})", path).group(1)
-                folder = f"{ARCHIVES}/data/{cik}/{acc.replace('-', '')}"
-                try:
-                    xml = _get(session, f"{folder}/primary_doc.xml")
-                except requests.RequestException:
-                    continue
-                item = parse_filing(xml, form, filed, f"{folder}/{acc}-index.htm")
-                if item:
-                    items.append(item)
+                if m:
+                    form, _, cik, filed, path = m.groups()
+                    rows.append((form, cik, filed, path))
         day += datetime.timedelta(days=1)
-    print(f"  SEC Form D: {filings} D / D/A filings since {since}, "
+    return rows
+
+
+def _read_filing(row):
+    form, cik, filed, path = row
+    acc = re.search(r"(\d{10}-\d{2}-\d{6})", path).group(1)
+    folder = f"{ARCHIVES}/data/{cik}/{acc.replace('-', '')}"
+    try:
+        xml = _get(f"{folder}/primary_doc.xml")
+    except requests.RequestException:
+        return None
+    return parse_filing(xml, form, filed, f"{folder}/{acc}-index.htm")
+
+
+def fetch(since, workers=None):
+    rows = _filings(since)
+    items = []
+    # Several filings are read at once (config.SEC_WORKERS); results come back in
+    # index order, so a run gives the same items as reading them one by one.
+    with ThreadPoolExecutor(max_workers=workers or config.SEC_WORKERS) as pool:
+        for n, item in enumerate(pool.map(_read_filing, rows), 1):
+            if item:
+                items.append(item)
+            if n % 200 == 0:
+                # This step takes minutes (one request per filing): show it moving.
+                print(f"    SEC: {n}/{len(rows)} filings read, "
+                      f"{len(items)} VC funds so far", flush=True)
+    print(f"  SEC Form D: {len(rows)} D / D/A filings since {since}, "
           f"{len(items)} venture capital funds")
     return items
