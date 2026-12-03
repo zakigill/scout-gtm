@@ -92,6 +92,15 @@ name_drop_firms, t1_draft, t1_approved, owner, notes
   people from older imports. Rows it writes end their notes with "(from <page>)".
 * first_name never holds a title (Dr, Prof, Sir, Mr, Ms, Dott., Ing. ...):
   people.first_name_of() strips them.
+* LinkedIn URLs come from a daily scheduled Claude task, "LinkedIn URL lookup: Scout
+  then Clay" (outside this repo). It fills blank linkedin_url and sets
+  linkedin_url_source = scout or clay, and appends "scout_checked <date>" /
+  "clay_checked <date>" markers (with "no match" and the reason) to notes, so nobody is
+  looked up twice. Code in this repo must never remove those markers when it edits
+  notes (append only), and must never overwrite a non-blank linkedin_url.
+* Any script that rewrites the whole People tab must re-read it just before writing
+  and apply only its own changes (see import_prior.merge_people), because the daily
+  task and people.py write to People too.
 
 **Touches** (one row per message or invite; append only)
 touch_id, date, person_id, account_id, channel, touch_type, message_text, opener_type,

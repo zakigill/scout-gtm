@@ -384,6 +384,22 @@ Done when: Tier A accounts have People rows with LinkedIn URLs.
 * [ ] Watch: Sonnet occasionally picks someone the rules exclude (Nauta: a Marketing
       Associate as a junior); the 4 "not found" people may have left their firms.
 
+### Step 4b: LinkedIn URLs (daily scheduled Claude task). Set up 3 Dec 2026
+* [x] Daily scheduled Claude task "LinkedIn URL lookup: Scout then Clay" (runs on the
+      Claude plan with the Scout and Clay connectors, outside this repo): fills blank
+      People.linkedin_url, sets linkedin_url_source = scout or clay, and appends
+      "scout_checked <date>" / "clay_checked <date>" (plus "no match" and the reason)
+      to People.notes so nobody is checked twice. Scout first; Clay only for misses.
+      Read-only on Scout. Order: Signal Priority firms first, then Open Funds order.
+      A URL is accepted only if the source shows the person at that firm.
+* [x] Repo rules (CLAUDE.md, People): never remove the markers when editing notes;
+      never overwrite a non-blank linkedin_url. people.py already only appends rows
+      and adds to notes. import_prior.py rewrote the whole People tab from a copy read
+      at the start, so a lookup written meanwhile could be lost: it now re-reads People
+      just before writing and applies only its own changes (merge_people).
+* [ ] Check after the first few days: share of People with a URL, scout vs clay, and
+      the "no match" reasons.
+
 ## Step 5: Outreach
 * Push approved prospects to HeyReach (CSV or API) with personalisation variables.
 * On connection accepted: fetch recent posts (Apify), draft T1 with Sonnet following the

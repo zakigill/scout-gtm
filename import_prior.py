@@ -164,6 +164,24 @@ def people_from_lists():
     return out
 
 
+def merge_people(added_people, fills):
+    """People as they are NOW, plus this script's changes.
+
+    Other jobs write to People while this runs (the daily "LinkedIn URL lookup: Scout
+    then Clay" task fills linkedin_url and adds scout_checked / clay_checked notes;
+    people.py appends rows). So People is re-read just before writing and only our
+    own changes go on top: new people appended, and blank cells filled. A non-blank
+    cell, a linkedin_url or a note marker is never overwritten.
+    """
+    _, fresh = sheet.read_tab("People")
+    present = {p["person_id"] for p in fresh}
+    for p in fresh:
+        for k, v in fills.get(p["person_id"], {}).items():
+            if not str(p.get(k, "")).strip():
+                p[k] = v
+    return fresh + [row for pid, row in added_people.items() if pid not in present]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true")
@@ -225,6 +243,7 @@ def main():
     ppl_header, people = sheet.read_tab("People")
     by_id = {p["person_id"]: p for p in people}
     new_people, changed_people, unlinked = 0, 0, []
+    added_people, fills = {}, {}  # this script's own changes, re-applied at write time
     for firm_name, fields in people_from_lists():
         account_id = firm_to_account.get(firm_name)
         if not account_id:
@@ -245,6 +264,7 @@ def main():
             })
             row.update(fields)
             by_id[person_id] = row
+            added_people[person_id] = row
             new_people += 1
         else:
             # Only fill blanks: outreach fields may have moved on since.
@@ -254,6 +274,7 @@ def main():
                     row[k] = v
             if any(not same(current.get(c, ""), row.get(c, "")) for c in ppl_header):
                 by_id[person_id] = row
+                fills[person_id] = {k: v for k, v in fields.items() if v}
                 changed_people += 1
 
     # 3. Report.
@@ -283,7 +304,7 @@ def main():
         sheet.write_tab("Accounts", acc_header, accounts)
         print("\nAccounts tab written.")
     if new_people or changed_people:
-        sheet.write_tab("People", ppl_header, list(by_id.values()))
+        sheet.write_tab("People", ppl_header, merge_people(added_people, fills))
         print("People tab written.")
     if not (added or new_people or changed_people):
         print("\nNothing changed; Accounts and People not touched.")
