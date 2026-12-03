@@ -176,6 +176,12 @@ COMPANIES_HOUSE_FUND_NAME_PATTERNS = [
 # Haiku 5.5 list prices, US$ per million tokens, used to log what each run cost.
 HAIKU_PRICE_IN_PER_M = 0.10
 HAIKU_PRICE_OUT_PER_M = 0.50
+SONNET_PRICE_IN_PER_M = 2.00
+SONNET_PRICE_OUT_PER_M = 10.00
+
+# Model people.py uses to pick prospects (step 4): "haiku" or "sonnet". Zaki picks
+# after the 10-firm pilot: sonnet (3 Dec 2026; Haiku mixed up names and titles on e2vc).
+PEOPLE_MODEL = "sonnet"
 
 # --- Step 3 part B sources -----------------------------------------------------
 

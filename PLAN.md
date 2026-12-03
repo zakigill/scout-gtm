@@ -304,9 +304,57 @@ committed and pushed. Monday schedule still OFF.
 * Python fetches each firm's team page; one Claude call picks people and role_bucket
   (instructions adapted from the scout-fund-team-prospects skill).
 * No team page or unclear: agent fallback with web search, capped turns.
-* LinkedIn URL: Scout first, Clay only for misses. Record linkedin_url_source.
+* LinkedIn URL: Scout first (scheduled Claude task with the Scout connector), Clay only for
+  misses. Record linkedin_url_source. Clay stays for now (decided 3 Dec 2026); see the
+  backlog item on replacing Clay after 17 Dec.
 
 Done when: Tier A accounts have People rows with LinkedIn URLs.
+
+### Part A: people from firm websites (people.py). DONE 3 Dec 2026 (Sonnet)
+* [x] people.py: firms from the "Open Funds (Pre-Signals)" tab, in order, with
+      people_in_sheet = 0 and not excluded (161 firms; 28 have no website). Home page ->
+      links whose path segment or link text is a team / about / IR word (up to 3 pages;
+      home page itself if none) -> one Claude call picks up to 5 people (IR owner,
+      partners / budget holders, 1-2 daily-user juniors; rules from the
+      scout-fund-team-prospects skill) -> code drops any name not on the page.
+      No website, unreachable, unreadable (JavaScript) or nobody found: tab notes get
+      "needs_people_research: <why>". People rows appended (same person_id rule as
+      import_prior.py, never duplicated); tab cells prospected / prospected_on / notes
+      written one by one, found by account_id. Options --dry-run, --limit, --model,
+      --compare. Cost logged per firm.
+* [x] Pilot, first 10 firms, Haiku vs Sonnet on the same pages (nothing written):
+      * 7 firms read, 3 need research (Beyond Impact, Cloudberry Ventures, Connect
+        Ventures: no website in Accounts).
+      * Same picks on 3 firms (Asabys, Atempo, EduCapital). Brighteye: Sonnet added the
+        Head of Platform. Capmont: both found the Director Fundraising; Sonnet also the
+        Fund Operations Manager. Climentum: both found Dörte Hirschberg (GP who leads
+        investor relations) once a text-encoding bug was fixed.
+      * e2vc (titles printed before names): Sonnet paired names and titles correctly;
+        Haiku gave all 5 people someone else's title.
+      * No invented names from either model (the name check dropped none after the fix).
+      * Cost per firm read: Haiku ~$0.001, Sonnet ~$0.015. All 161 firms: Haiku ~$0.15,
+        Sonnet ~$2.50.
+      * Fixes during the pilot: link matching on whole path segments (blog posts with
+        "team" in the slug were picked); www. / http:// fallback (EduCapital's
+        certificate); UTF-8 when a site declares no encoding (Climentum).
+* [x] Model: Sonnet (Zaki, 3 Dec 2026), config.PEOPLE_MODEL = "sonnet".
+* [x] Real run 3 Dec 2026, all 161 firms: 488 people written to People (People now
+      657 rows): 278 partner_budget_holder, 141 junior_daily_user, 47 fundraising_ir,
+      22 other. 105 firms got people (min 1, average 4.6, max 5; 77 firms got 5); 39 of
+      them have an IR / fundraising person. 56 marked needs_people_research in the tab
+      notes: 28 no website in Accounts, 19 team not listed on the pages read, 5 drawn
+      by JavaScript, 2 unreachable, 2 nobody suitable. No invented names dropped. Cost: $2.11 for the real runs ($2.52 with the pilot and checks).
+      * Fixed after the first pass: links written with single quotes were missed
+        (Bullnet: 5 people on re-run); a team page drawn by JavaScript is now reported
+        as such (BrightCap) instead of "team not listed"; all-lowercase names are
+        capitalised (e2vc). --redo-research re-reads firms marked needs_people_research
+        that have a website.
+      * Known gap: Capital T's /teams pages are its portfolio companies, not its team.
+      * Spot-check with Zaki (Haatch, Boundary Holding, Nucleus, Draper B1, Invivo):
+        picks look right. To watch: a fund-operations head is sometimes put in
+        fundraising_ir (Invivo); Boundary Holding is a holding (ICP says drop).
+* [ ] Not yet: individual profile pages (the skill opens each one; team pages usually
+      give name + title), and the web-search fallback for needs_people_research firms.
 
 ## Step 5: Outreach
 * Push approved prospects to HeyReach (CSV or API) with personalisation variables.
@@ -369,6 +417,28 @@ and name_drop_used. Adjust scoring weights and copy.
         For each: does it have a feed, is it blocked, and does it add firms we miss today?
 * [ ] Clay paid month runs 17 Nov to 17 Dec 2026 ($185, Launch credits). Use the credits
       on step 4 LinkedIn URL misses before then; cancel before 17 Dec if not renewing.
+* [ ] Use an agentic search tool (e.g. Parallel or Exa) wherever this project needs web
+      search, instead of an LLM's built-in search (Jordan Crawford's advice: built-in LLM
+      search is weak for agentic search). Candidate places:
+      * Step 4 fallback: firms with no readable team page (who works there, what roles).
+      * Review agent: checking a firm's real website, VC vs PE / CVC / public fund, single LP.
+      * Monitor: confirming a guessed website before a new firm is added (today guessed
+        domains like nauta.vc go to Review); checking vague "raises a fund" stories.
+      * Seed gaps: finding European VCs missing from the PitchBook seed.
+      Test on a small sample against Claude's own web search first; keep it only where it
+      is clearly better. Needs an API key in .env (and GitHub secrets if run there).
+* [ ] Replace Clay after 17 Dec 2026 (if not renewing). Clay's jobs here: LinkedIn URLs for
+      people Scout misses, and web research for firms with no readable team page.
+      * Candidates checked 3 Dec 2026: Apify LinkedIn URL finders (name + company -> URL,
+        pay per result, cents; community-built, so test quality); Parallel (web search /
+        research API, not an enrichment tool; ~$1 to $5 per 1,000 searches with a free
+        monthly allowance; best for the no-website research); Blitz API (from $99/mo,
+        unlimited employee finder and LinkedIn lookups; overkill unless we go wide, e.g. US).
+      * Before 17 Dec, while Clay credits are paid: test Clay vs an Apify finder vs Parallel
+        on ~20 people Scout missed; compare correct hits, wrong hits and cost per hit.
+      * Not for this job: FullEnrich (work emails / mobiles, needs a LinkedIn URL as input;
+        from $29/mo, pay only when found). Revisit only if an email channel is added.
+
 
 ## Housekeeping
 * Replace the connection-test monitor.py before running it again (it writes to Accounts).
