@@ -61,8 +61,8 @@ Full detail in docs/scout-context.md, section 2. For the code:
 
 ## System of record: Google Sheet "scout-gtm"
 
-Sheet ID comes from GOOGLE_SHEET_ID. Four working tabs, plus Review (below), Exclusions (described under Data files) and
-Clay Inbox (below). Always address tabs by name, never by
+Sheet ID comes from GOOGLE_SHEET_ID. Four working tabs, plus Review (below), Exclusions (described under Data files),
+Clay Inbox, Signal Priority and Open Funds (Pre-Signals) (below). Always address tabs by name, never by
 position (`.sheet1` is wrong). Header row is row 1; data starts row 2.
 
 **Accounts** (one row per firm, the company universe; includes firms not raising now)
@@ -71,7 +71,12 @@ fit_score, timing_score, open_funds, funds_closed, last_closed_fund_name,
 last_closed_fund_close_date, last_closed_fund_size_m, median_fund_size_m,
 most_likely_fundraising, stage_focus, sector_focus, investment_professionals, first_source,
 latest_signal_date, signal_count, needs_enrichment, excluded_reason, last_updated,
-investments_12m, score_flags
+investments_12m, score_flags, signal_priority, signal_priority_since, priority_reason
+* signal_priority = yes when the firm has a fund_launch / first_close / second_close /
+  new_vehicle signal (priority.py, called by monitor.py); signal_priority_since = date
+  marked; priority_reason e.g. "First close, Acme Fund IV, 2 Dec 2026, Sifted". A final
+  close never creates one and, as the firm's newest event, removes it. Excluded firms
+  are never priorities.
 
 **Signals** (one row per event; append only, never overwrite)
 signal_id, account_id, firm_name_raw, match_status, source_type, source_name, source_url,
@@ -82,6 +87,11 @@ trigger_summary
 person_id, account_id, firm_name, full_name, first_name, title, role_bucket, linkedin_url,
 linkedin_url_source, outreach_status, invite_date, accepted_date, recent_post_summary,
 name_drop_firms, t1_draft, t1_approved, owner, notes
+* Never delete or overwrite People rows. people.py only appends new people and adds to
+  notes: "confirmed on website (date)" or "not found on website (date; pages read)" for
+  people from older imports. Rows it writes end their notes with "(from <page>)".
+* first_name never holds a title (Dr, Prof, Sir, Mr, Ms, Dott., Ing. ...):
+  people.first_name_of() strips them.
 
 **Touches** (one row per message or invite; append only)
 touch_id, date, person_id, account_id, channel, touch_type, message_text, opener_type,
@@ -92,6 +102,16 @@ received_at, firm_name, website, headline, url, alert_type, raw_text, processed,
 processed_at, signal_id
 * Clay fills the first seven columns (docs/clay-alerts.md). monitor.py reads rows with
   a blank `processed`, then sets processed = yes, processed_at and signal_id (if any).
+
+**Signal Priority** (the list Zaki prospects from FIRST; rebuilt by monitor.py each run)
+Same columns as Open Funds (Pre-Signals), plus signal_type, signal_date, source_link;
+newest signal first. total_score, fit_score, status and people_in_sheet are formulas in
+the header cells (filled from Accounts / People): code writes only the other columns.
+prospected / prospected_on / notes are kept across rebuilds.
+
+**Open Funds (Pre-Signals)** (the October PitchBook snapshot of firms with open funds;
+prospected second). Same formula columns. people.py sets prospected (checkbox),
+prospected_on and notes ("needs_people_research: <why>" when the website gave nobody).
 
 **Review** (one row per thing a script was unsure about; Zaki picks the decision)
 review_id, created, type, firm_name, account_id, possible_match, reason, source_link,
@@ -238,6 +258,7 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
 * `matching.py`: the ONE place that decides matched / new_account / needs_review for a firm
   (domain first, then normalised name). Used by build_universe.py and monitor.py alike.
 * `build_universe.py`: step 1. `score.py`: step 2. `monitor.py`: step 3.
+  `people.py` and `priority.py`: step 4 (prospects from firm websites; signal-first order).
 * `sources/`: one module per signal source, each with fetch(since) -> items.
   Source -> source_type: companies_house.py -> companies_house; rss.py and
   realdeals.py -> news_rss; google_alerts.py -> google_alert; sec_form_d.py ->
@@ -258,3 +279,8 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
   change to the classifier prompt).
 * Step 3 part C: Monday schedule switched back ON (06:17 UTC), digest in the GitHub
   job summary.
+* Step 4 part A built: `people.py` (team pages -> Sonnet picks up to 5 people -> name
+  check; signal-priority firms first, then Open Funds), `priority.py` (signal priority
+  columns, Signal Priority tab, backfill). monitor.py marks priorities and runs
+  people.py on new priority firms after each run (also on GitHub Actions); the summary
+  opens with "New signal priorities".

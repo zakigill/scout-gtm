@@ -31,6 +31,8 @@ import sys
 from collections import Counter
 
 import config
+import people
+import priority
 import review
 import score
 import sheet
@@ -156,6 +158,7 @@ def apply_signal(account, signal):
         account["latest_signal_date"] = signal["event_date"]
     account["signal_count"] = int(float(account.get("signal_count") or 0)) + 1
     account["last_updated"] = TODAY.isoformat()
+    priority.mark(account, signal)  # fund launch / close / new vehicle -> prospect first
 
 
 def new_account(header, firm_name, domain, country, source_type, trigger, exclusions):
@@ -193,6 +196,11 @@ class Run:
         self.seen_urls = {s["source_url"] for s in self.signals if s.get("source_url")}
         self.exclusions = load_exclusions()
         self.tiers_before = {a["account_id"]: a.get("tier", "") for a in self.accounts}
+        self.priority_before = {a["account_id"]: a.get("signal_priority", "")
+                                for a in self.accounts}
+        self.priority_results = {}  # account_id -> people found / needs research
+        self.people_cost = 0.0
+        self.people_error = ""
         self.new_signals, self.new_accounts, self.review_items = [], [], []
         self.applied_reviews = []
         self.skipped = Counter()
@@ -489,8 +497,31 @@ class Run:
         clay_inbox.mark_processed(self.clay_rows)
         return added
 
+    def new_priorities(self):
+        return [a for a in self.accounts if a.get("signal_priority") == "yes"
+                and self.priority_before.get(a["account_id"]) != "yes"]
+
+    def find_people(self):
+        """Prospect signal-priority firms not yet checked against their website
+        (new ones from this run, and any left from earlier runs)."""
+        firms = people.priority_targets(self.accounts)
+        if not firms:
+            return
+        print(f"\nFinding people at {len(firms)} signal-priority firms (Sonnet):")
+        try:
+            self.priority_results, self.people_cost = people.run(
+                firms, people.MODELS[config.PEOPLE_MODEL], self.dry_run)
+        except Exception as e:  # the signals are already written: report, carry on
+            self.people_error = re.sub(r"\?\S*", "", f"{type(e).__name__}: {e}")[:200]
+            print(f"  people step FAILED ({self.people_error})")
+
     def digest(self, review_added, tiers_after):
         print("\n=== Digest ===")
+        new = self.new_priorities()
+        print(f"New signal priorities: {len(new)}")
+        for a in new:
+            print(f"  {a['firm_name'][:30]:30} {a.get('priority_reason', '')[:60]:60} "
+                  f"{self.priority_results.get(a['account_id'], 'people not run')}")
         print(f"New signals: {len(self.new_signals)}")
         for s in self.new_signals:
             name = self.by_id.get(s["account_id"], {}).get("firm_name") or s["firm_name_raw"]
@@ -535,7 +566,7 @@ class Run:
             note = "  FAILED" if st.get("failed") else ""
             print(f"  {name:16} {st['fetched']:>7} {st['new']:>5} {st['passed filter']:>6} "
                   f"{st['classified']:>5} {written:>7} {review_n:>6}{note}")
-        print(f"Run cost (Haiku): ${self.cost:.4f}")
+        print(f"Run cost: Haiku ${self.cost:.4f}, people (Sonnet) ${self.people_cost:.4f}")
 
     def summary_markdown(self, review_added, tiers_after, problems):
         """The digest as markdown for the GitHub job summary (private to the repo).
@@ -551,6 +582,17 @@ class Run:
             lines += ["**Dry run: nothing was written to the Sheet.**", ""]
         if problems:
             lines += ["## ❌ Run failed", ""] + [f"* {cell(p)}" for p in problems] + [""]
+
+        new = self.new_priorities()
+        lines += [f"## New signal priorities: {len(new)}", ""]
+        if new:
+            lines += ["| Firm | Signal | People |", "|---|---|---|"]
+            for a in new:
+                lines.append(f"| {cell(a['firm_name'])} | {cell(a.get('priority_reason'))} | "
+                             f"{cell(self.priority_results.get(a['account_id'], 'not run'))} |")
+            lines.append("")
+        if self.people_error:
+            lines += [f"❌ People step failed: {cell(self.people_error)}", ""]
 
         lines += [f"## New signals: {len(self.new_signals)}", ""]
         if self.new_signals:
@@ -603,7 +645,8 @@ class Run:
             status = f"❌ {cell(self.failed[name])}" if name in self.failed else "ok"
             lines.append(f"| {name} | {st['fetched']} | {st['new']} | "
                          f"{st['passed filter']} | {written} | {review_n} | {status} |")
-        lines += ["", f"**Run cost (Haiku):** ${self.cost:.4f}", ""]
+        lines += ["", f"**Run cost:** Haiku ${self.cost:.4f}, people (Sonnet) "
+                      f"${self.people_cost:.4f}", ""]
         return "\n".join(lines)
 
 
@@ -634,6 +677,10 @@ def main():
     args = parser.parse_args()
     since = TODAY - datetime.timedelta(days=args.days)
 
+    if not args.dry_run:
+        # First run after step 4 adds the priority columns and tab (no-op afterwards).
+        priority.ensure_account_columns()
+        priority.ensure_tab()
     run = Run(args.dry_run)
     print(f"Accounts: {len(run.accounts)}; Signals: {len(run.signals)}")
     run.apply_review_decisions()
@@ -662,6 +709,9 @@ def main():
     elif run.new_signals:
         print("\nRescoring...")
         tiers_after = score.run(report=False)
+    # Signal priorities: rebuild the tab, then find people at priority firms.
+    priority.refresh_tab(run.accounts, run.signals + run.new_signals, dry_run=args.dry_run)
+    run.find_people()
     run.digest(review_added, tiers_after)
 
     # One broken source is reported but the run carries on. If nothing could be

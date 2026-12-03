@@ -356,6 +356,34 @@ Done when: Tier A accounts have People rows with LinkedIn URLs.
 * [ ] Not yet: individual profile pages (the skill opens each one; team pages usually
       give name + title), and the web-search fallback for needs_people_research firms.
 
+### Signal-first priority + old imports checked. DONE 3 Dec 2026
+* [x] Accounts: signal_priority (yes / blank, dropdown), signal_priority_since,
+      priority_reason. Set by priority.mark() for fund_launch / first_close /
+      second_close / new_vehicle on matched or new-account signals; a final close never
+      creates one and, as the newest event, removes it; excluded firms never.
+* [x] New "Signal Priority" tab (same layout and formula columns as Open Funds, plus
+      signal_type, signal_date, source_link; newest first). Rebuilt by monitor.py every
+      run, keeping prospected / prospected_on / notes. The list to prospect FIRST.
+* [x] monitor.py: after the rescore, refreshes the tab and runs people.py on priority
+      firms not yet checked (also on GitHub Actions). Summary starts with "New signal
+      priorities" (firm, signal, people found or needs research). A people-step failure
+      is reported without failing the run.
+* [x] Backfill (priority.py --backfill): Planet A (Fund launch, 2 Dec, Sifted), Nauta
+      (New fund vehicle, Nauta Opportunity I, 30 Nov, Companies House), Passion Capital
+      (New fund vehicle, Passion Capital Growth I, 27 Nov, Companies House). Hoxton has a
+      signal but is excluded. Review-approved firms get marked when Monday applies them.
+* [x] people.py run 3 Dec 2026 on the 43 firms not yet checked against their website
+      (3 priority firms first, then the 40 Open Funds firms whose people came from old
+      imports; the other 161 were done earlier the same day by this process):
+      63 people added (Planet A 5, Nauta 5, Passion Capital 4), 103 existing people
+      "confirmed on website", 4 "not found on website" (1 at Cusp, 1 at Meridian Health,
+      2 at Mosaic; see People notes), 13 firms need research. Cost $0.53. People now 720 rows; Open Funds 201 of 201 prospected.
+* [x] first_name: titles stripped (14 rows fixed, e.g. "Dr X Y" -> X, "Prof. Dr. X Y"
+      -> X); import_prior.py and people.py use
+      people.first_name_of().
+* [ ] Watch: Sonnet occasionally picks someone the rules exclude (Nauta: a Marketing
+      Associate as a junior); the 4 "not found" people may have left their firms.
+
 ## Step 5: Outreach
 * Push approved prospects to HeyReach (CSV or API) with personalisation variables.
 * On connection accepted: fetch recent posts (Apify), draft T1 with Sonnet following the

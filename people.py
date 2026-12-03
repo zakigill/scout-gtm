@@ -1,16 +1,20 @@
 """Step 4 part A: find prospects at target firms from their own websites.
 
-Run:  python people.py --dry-run --limit 10            (show who would be added)
-      python people.py --limit 10                      (append People rows)
+Run:  python people.py --dry-run --limit 10            (show what would change)
+      python people.py                                 (write People rows and notes)
       python people.py --compare --limit 10            (Haiku vs Sonnet on the same
                                                          pages; writes nothing)
 
-Firms come from the "Open Funds (Pre-Signals)" tab, in its order (highest score
-first): those with people_in_sheet = 0 that are not excluded in Accounts.
+Order of work: signal-priority firms first (Accounts.signal_priority = yes, newest
+signal first; see priority.py), then the "Open Funds (Pre-Signals)" tab in its order.
+Firms already prospected on either tab are skipped. monitor.py also calls this for
+new signal priorities after every run.
 
 For each firm: home page -> links that look like a team / about / IR page -> page
 text -> one Claude call picks up to 5 people (instructions adapted from the
 scout-fund-team-prospects skill) -> code checks every name is really on the page.
+People already in the tab (e.g. from old imports) are never changed except for a
+note: "confirmed on website" or "not found on website". New people are appended.
 No site, blocked site or nobody found: the firm is marked needs_people_research
 in the tab's notes. Nothing is guessed; the web-search fallback comes later.
 """
@@ -28,6 +32,7 @@ import anthropic
 import requests
 
 import config
+import priority
 import sheet
 from matching import normalise_domain, normalise_name
 from sources import USER_AGENT
@@ -225,9 +230,33 @@ def _squash(text):
     return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
 
 
+# Titles in front of a name. Ignored when checking a name against a page, and never
+# used as first_name ("Dr Nadine Haram" -> "Nadine").
+TITLES = {"dr", "prof", "professor", "mr", "mrs", "ms", "miss", "mx", "sir", "dame",
+          "lord", "lady", "dott", "dottssa", "dottor", "ing", "dipl", "dipling", "mag",
+          "ir", "drs", "drmed", "phd", "rev", "hon"}
+
+
+def _is_title(word):
+    return re.sub(r"[^a-z]", "", word.lower()) in TITLES
+
+
+def strip_titles(name):
+    words = str(name).split()
+    while len(words) > 1 and _is_title(words[0]):
+        words = words[1:]
+    return " ".join(words)
+
+
+def first_name_of(full_name):
+    words = strip_titles(full_name).split()
+    return words[0] if words else ""
+
+
 def name_on_page(name, text):
-    """True if the full name appears on the page (ignoring case, accents, punctuation)."""
-    squashed = _squash(name)
+    """True if the full name appears on the page (ignoring case, accents, punctuation
+    and titles, so "Dr Nadine Haram" matches a page that says "Nadine Haram")."""
+    squashed = _squash(strip_titles(name))
     return len(squashed.split()) >= 2 and f" {squashed} " in f" {_squash(text)} "
 
 
@@ -263,24 +292,61 @@ def pick_people(firm_name, pages, model):
 
 # --- Sheet --------------------------------------------------------------------
 
-def targets(limit, redo_research=False):
-    _, rows = sheet.read_tab(TAB)
+def done_accounts():
+    """Firms already checked against their website: prospected on either tab."""
+    done = set()
+    for tab in (priority.TAB, TAB):
+        if tab in tab_names():
+            done |= {r["account_id"] for r in sheet.read_tab(tab)[1]
+                     if r.get("prospected") is True}
+    return done
+
+
+def tab_names():
+    return [w.title for w in sheet.spreadsheet().worksheets()]
+
+
+def _firm(account, website=""):
+    domain = normalise_domain(str(website or account.get("website_domain") or ""))
+    return {"account_id": account["account_id"], "firm_name": account["firm_name"],
+            "domain": domain}
+
+
+def priority_targets(accounts, done=None):
+    """Signal-priority firms (newest signal first) not yet checked against their
+    website. Takes the accounts in memory, so the monitor can use it right after
+    marking new priorities."""
+    done = done_accounts() if done is None else done
+    latest = priority.latest_priority_signals(sheet.read_tab("Signals")[1])
+    firms = [a for a in accounts if a.get("signal_priority") == "yes"
+             and a.get("status") != "excluded" and a["account_id"] not in done]
+    firms.sort(key=lambda a: str(latest.get(a["account_id"], {}).get("event_date", "")),
+               reverse=True)
+    return [_firm(a) for a in firms]
+
+
+def targets(limit=0, redo_research=False):
+    """Signal-priority firms first, then the Open Funds tab in its order. Firms already
+    prospected (on either tab) are skipped, unless --redo-research and the firm was
+    marked needs_people_research and has a website."""
     _, accounts = sheet.read_tab("Accounts")
     by_id = {a["account_id"]: a for a in accounts}
-    firms = []
+    done = done_accounts()
+    _, rows = sheet.read_tab(TAB)
+    if redo_research:
+        for r in rows:
+            note = str(r.get("notes", ""))
+            if note.startswith("needs_people_research") and "no website" not in note:
+                done.discard(r["account_id"])
+    firms = priority_targets(accounts, done)
+    seen = {f["account_id"] for f in firms}
     for r in rows:
         acc = by_id.get(r["account_id"], {})
-        if str(r.get("people_in_sheet")) not in ("0", "") or acc.get("status") == "excluded":
+        if (r["account_id"] in done or r["account_id"] in seen
+                or acc.get("status") == "excluded" or not acc):
             continue
-        note = str(r.get("notes", ""))
-        redo = (redo_research and note.startswith("needs_people_research")
-                and "no website" not in note)
-        if str(r.get("prospected")).upper() == "TRUE" and not redo:
-            continue  # already done (e.g. marked needs_people_research): not re-read
-
-        domain = normalise_domain(str(r.get("website") or acc.get("website_domain") or ""))
-        firms.append({"account_id": r["account_id"], "firm_name": r["firm_name"],
-                      "domain": domain})
+        seen.add(r["account_id"])
+        firms.append(_firm(acc, r.get("website")))
     return firms[:limit] if limit else firms
 
 
@@ -288,15 +354,15 @@ def people_rows(firm, people, pages, header, existing):
     rows = []
     for p in people:
         pid = person_id(firm["account_id"], p["full_name"])
-        key = (firm["account_id"], normalise_name(p["full_name"]))
+        key = (firm["account_id"], normalise_name(strip_titles(p["full_name"])))
         if pid in existing or key in existing:
-            continue
+            continue  # already in People: confirmed, not added again
         existing.update({pid, key})
         row = {c: "" for c in header}
         row.update({
             "person_id": pid, "account_id": firm["account_id"],
             "firm_name": firm["firm_name"], "full_name": p["full_name"],
-            "first_name": p["full_name"].split()[0], "title": p["title"],
+            "first_name": first_name_of(p["full_name"]), "title": p["title"],
             "role_bucket": p["role_bucket"], "outreach_status": "not_contacted",
             "t1_approved": False,
             "notes": f"{p['reason']} (from {urlparse(pages[0][0]).netloc}"
@@ -306,22 +372,86 @@ def people_rows(firm, people, pages, header, existing):
     return rows
 
 
-def mark_firms(marks):
-    """Set prospected / prospected_on / notes on the tab, one cell at a time, found by
-    account_id (rows are never rewritten, so formulas such as people_in_sheet stay)."""
-    ws = sheet.tab(TAB)
-    header = ws.row_values(1)
-    ids = ws.col_values(header.index("account_id") + 1)
-    cells = []
-    for account_id, note in marks.items():
-        if account_id not in ids:
+def check_existing(firm_people, pages, text):
+    """Old People rows of a firm vs its website: {person_id: note to add}. Rows written
+    by this script, or already checked, are left alone."""
+    read = ", ".join(urlparse(u).path or "/" for u, _ in pages)
+    notes = {}
+    for p in firm_people:
+        current = str(p.get("notes", ""))
+        if "(from " in current or "on website" in current:
             continue
-        row = ids.index(account_id) + 1
-        for col, value in (("prospected", True), ("prospected_on", TODAY), ("notes", note)):
-            cells.append({"range": gspread_a1(row, header.index(col) + 1),
-                          "values": [[value]]})
+        if name_on_page(p["full_name"], text):
+            notes[p["person_id"]] = f"confirmed on website ({TODAY})"
+        else:
+            notes[p["person_id"]] = f"not found on website ({TODAY}; pages read: {read})"
+    return notes
+
+
+def add_people_notes(notes):
+    """Add a note to existing People rows (appended after what is there, never
+    replacing it). Rows are found by person_id."""
+    if not notes:
+        return
+    ws = sheet.tab("People")
+    header = ws.row_values(1)
+    ids = ws.col_values(header.index("person_id") + 1)
+    current = ws.col_values(header.index("notes") + 1)
+    col = header.index("notes") + 1
+    cells = []
+    for pid, note in notes.items():
+        if pid not in ids:
+            continue
+        row = ids.index(pid) + 1
+        old = current[row - 1] if row - 1 < len(current) else ""
+        cells.append({"range": gspread_a1(row, col),
+                      "values": [[f"{old}; {note}" if old else note]]})
     if cells:
         ws.batch_update(cells, value_input_option="RAW")
+
+
+def fix_first_names(dry_run):
+    """Existing rows whose first_name is a title ("Dr") get the real first name."""
+    ws = sheet.tab("People")
+    values = ws.get_all_values()
+    header = values[0]
+    fn, first = header.index("full_name"), header.index("first_name")
+    cells, shown = [], []
+    for row_no, row in enumerate(values[1:], start=2):
+        if len(row) <= max(fn, first):
+            continue
+        wanted = first_name_of(row[fn])
+        if row[first] and _is_title(row[first]) and wanted and wanted != row[first]:
+            cells.append({"range": gspread_a1(row_no, first + 1), "values": [[wanted]]})
+            shown.append(f"{row[fn]}: {row[first]} -> {wanted}")
+    print(f"first_name with a title: {len(cells)} rows"
+          + (": " + "; ".join(shown) if shown else ""))
+    if cells and not dry_run:
+        ws.batch_update(cells, value_input_option="RAW")
+    return len(cells)
+
+
+def mark_firms(marks):
+    """Set prospected / prospected_on / notes on the Open Funds and Signal Priority
+    tabs, wherever the firm appears, one cell at a time, found by account_id (rows are
+    never rewritten, so the formula columns stay)."""
+    for tab in (TAB, priority.TAB):
+        if tab not in tab_names():
+            continue
+        ws = sheet.tab(tab)
+        header = ws.row_values(1)
+        ids = ws.col_values(header.index("account_id") + 1)
+        cells = []
+        for account_id, note in marks.items():
+            if account_id not in ids:
+                continue
+            row = ids.index(account_id) + 1
+            for col, value in (("prospected", True), ("prospected_on", TODAY),
+                               ("notes", note)):
+                cells.append({"range": gspread_a1(row, header.index(col) + 1),
+                              "values": [[value]]})
+        if cells:
+            ws.batch_update(cells, value_input_option="RAW")
 
 
 def gspread_a1(row, col):
@@ -335,10 +465,15 @@ def gspread_a1(row, col):
 # --- Main -----------------------------------------------------------------------
 
 def run(firms, model, dry_run):
+    """Prospect the firms. Returns ({account_id: one-line result}, cost in US$)."""
     header, people = sheet.read_tab("People")
     existing = {p["person_id"] for p in people} | {
-        (p["account_id"], normalise_name(p["full_name"])) for p in people}
-    new_rows, marks, total = [], {}, 0.0
+        (p["account_id"], normalise_name(strip_titles(p["full_name"]))) for p in people}
+    by_firm = {}
+    for p in people:
+        by_firm.setdefault(p["account_id"], []).append(p)
+    new_rows, marks, notes, results, total = [], {}, {}, {}, 0.0
+    totals = {"added": 0, "confirmed": 0, "not found": 0}
     for n, firm in enumerate(firms, 1):
         pages, problem, js_team_page = fetch_pages(firm["domain"])
         cost, picked, dropped, note = 0.0, [], [], ""
@@ -348,6 +483,7 @@ def run(firms, model, dry_run):
                                                                   pages, model)
             except anthropic.APIError as e:
                 print(f"{n:>2}. {firm['firm_name']}: Claude error, retried next run ({e})")
+                results[firm["account_id"]] = "Claude error, retried next run"
                 continue
             if not picked and js_team_page:
                 problem = f"team page drawn by JavaScript ({urlparse(js_team_page).path})"
@@ -356,26 +492,45 @@ def run(firms, model, dry_run):
         total += cost
         if problem:
             marks[firm["account_id"]] = f"needs_people_research: {problem}"
+            results[firm["account_id"]] = f"needs research ({problem})"
             print(f"{n:>2}. {firm['firm_name']} ({firm['domain'] or '-'}): "
                   f"needs_people_research ({problem}) ${cost:.4f}")
             continue
+        text = "\n".join(t for _, t in pages)
+        firm_notes = check_existing(by_firm.get(firm["account_id"], []), pages, text)
+        notes.update(firm_notes)
+        confirmed = sum(1 for v in firm_notes.values() if v.startswith("confirmed"))
+        missing = len(firm_notes) - confirmed
         rows = people_rows(firm, picked, pages, header, existing)
         new_rows += rows
         marks[firm["account_id"]] = note
-        print(f"{n:>2}. {firm['firm_name']} ({firm['domain']}): {len(rows)} new people, "
+        totals["added"] += len(rows)
+        totals["confirmed"] += confirmed
+        totals["not found"] += missing
+        results[firm["account_id"]] = f"{len(rows)} people added" + (
+            f", {confirmed} confirmed, {missing} not found on website" if firm_notes else "")
+        print(f"{n:>2}. {firm['firm_name']} ({firm['domain']}): {results[firm['account_id']]}, "
               f"${cost:.4f}" + (f"; names not on page, dropped: {dropped}" if dropped else ""))
         for r in rows:
-            print(f"      {r['full_name']:28} {r['title'][:40]:40} {r['role_bucket']}")
-    print(f"\n{len(new_rows)} people from {len(firms)} firms; "
-          f"{sum(1 for m in marks.values() if m.startswith('needs_people'))} firms need "
-          f"research. Cost ${total:.4f} ({model})")
+            print(f"      + {r['full_name']:28} {r['title'][:40]:40} {r['role_bucket']}")
+        for p in by_firm.get(firm["account_id"], []):
+            if p["person_id"] in firm_notes:
+                print(f"      {'=' if firm_notes[p['person_id']].startswith('confirmed') else '?'}"
+                      f" {p['full_name']:28} {str(p.get('title', ''))[:40]:40} "
+                      f"{firm_notes[p['person_id']].split(' (')[0]}")
+    research = sum(1 for m in marks.values() if m.startswith("needs_people"))
+    print(f"\n{len(firms)} firms: {totals['added']} people added, {totals['confirmed']} "
+          f"existing confirmed on website, {totals['not found']} not found on website; "
+          f"{research} firms need research. Cost ${total:.4f} ({model})")
     if dry_run:
         print("Dry run: nothing written.")
-        return
+        return results, total
     if new_rows:
         sheet.tab("People").append_rows([[r.get(c, "") for c in header] for r in new_rows],
                                         value_input_option="RAW", table_range="A1")
+    add_people_notes(notes)
     mark_firms(marks)
+    return results, total
 
 
 def compare(firms):
@@ -417,10 +572,11 @@ def main():
                         help="run Haiku and Sonnet on the same pages; writes nothing")
     args = parser.parse_args()
     firms = targets(args.limit, args.redo_research)
-    print(f"{len(firms)} firms to prospect")
+    print(f"{len(firms)} firms to prospect (signal priorities first)")
     if args.compare:
         compare(firms)
     else:
+        fix_first_names(args.dry_run)
         run(firms, MODELS[args.model], args.dry_run)
 
 

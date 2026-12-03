@@ -25,6 +25,7 @@ import sheet
 from build_universe import (TODAY, exclusion_for, is_in_icp, load_exclusions,
                             load_pitchbook, same)
 from matching import match_firm, normalise_domain, normalise_name
+from people import first_name_of
 
 SCOUT = Path.home() / "Documents/Scout"
 FUND2_PEOPLE = SCOUT / "Claude outputs/fund2_people.csv"
@@ -238,7 +239,7 @@ def main():
                 "person_id": person_id,
                 "account_id": account_id,
                 "firm_name": account["firm_name"],
-                "first_name": fields["full_name"].split()[0],
+                "first_name": first_name_of(fields["full_name"]),  # never "Dr"
                 "outreach_status": "not_contacted",
                 "t1_approved": False,
             })
