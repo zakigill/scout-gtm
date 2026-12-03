@@ -260,11 +260,30 @@ committed and pushed. Monday schedule still OFF.
       Nextech x3 (Swiss/Luxembourg). 209 US VC Form Ds counted, not written. EU-Startups
       was readable again (39 items): its Cloudflare block on 2 Dec was temporary. EIF 1
       item (not a VC commitment), BBB / Google Alerts / Clay Inbox / Real Deals: 0.
-* [ ] Zaki: decide the Balderton and Nextech Review rows; paste Google Alert feeds into
-      config.GOOGLE_ALERTS_FEEDS; set up the Clay push; add SEC_USER_AGENT as a GitHub
-      secret before the schedule goes back on.
+* [x] Google Alert feeds: Zaki's 9 alerts in config.GOOGLE_ALERTS_FEEDS (2 Dec 2026).
+* [ ] Zaki: decide the Balderton and Nextech Review rows; set up the Clay push.
 * [ ] Optional: fetch SEC filings a few at a time (2-3x faster, same results).
-* [ ] Switch the Monday schedule back on (NOT yet).
+
+### Part C: Monday schedule on, private summary. DONE (3 Dec 2026)
+* [x] Digest written to the GitHub job summary ($GITHUB_STEP_SUMMARY) as markdown:
+      new signals, new accounts, tier changes, Review items (with a link to the Review
+      tab), unclear Companies House names, per-source table, failed sources, Haiku cost.
+      Never Slack or a Scout channel; no article text or secrets. Locally it prints as before.
+* [x] Failures: one failed source is marked in the summary and the run carries on; every
+      source failing, every Haiku call failing, or a crash fails the job (GitHub emails
+      Zaki). Tested locally by simulating each case.
+* [x] GitHub secrets added by Zaki: GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_SHEET_ID,
+      ANTHROPIC_API_KEY, COMPANIES_HOUSE_API_KEY, SEC_USER_AGENT.
+* [x] Schedule ON: Mondays 06:17 UTC, 30-minute job timeout, "Run workflow" button kept.
+      First scheduled run: Monday 7 Dec 2026.
+* [x] First manual run on GitHub (3 Dec 2026) reached the Sheet: 19 new Signals rows (all
+      Google Alerts; Signals now 32), 15 new Review rows, 1 account updated (Hoxton
+      Ventures, from a doubtful lawsuit article that mentions Fund IV: check it).
+* [ ] Reduce Google Alerts noise in Review (18 of the 19 signals were needs_review):
+      1. drop firms Haiku knows are outside Europe even when the text omits the country
+         (Andreessen Horowitz, Khosla, LoftyInc, Sitara got through);
+      2. same-event dedupe for Review items too (Porsche Ventures x3, LoftyInc x2);
+      3. drop old articles that Google re-surfaces with today's date (a 2018 Sitara story).
 
 ## Step 4: Prospects and LinkedIn URLs (Tier A first)
 * Python fetches each firm's team page; one Claude call picks people and role_bucket
