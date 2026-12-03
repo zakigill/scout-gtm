@@ -279,11 +279,20 @@ committed and pushed. Monday schedule still OFF.
 * [x] First manual run on GitHub (3 Dec 2026) reached the Sheet: 19 new Signals rows (all
       Google Alerts; Signals now 32), 15 new Review rows, 1 account updated (Hoxton
       Ventures, from a doubtful lawsuit article that mentions Fund IV: check it).
-* [ ] Reduce Google Alerts noise in Review (18 of the 19 signals were needs_review):
-      1. drop firms Haiku knows are outside Europe even when the text omits the country
-         (Andreessen Horowitz, Khosla, LoftyInc, Sitara got through);
-      2. same-event dedupe for Review items too (Porsche Ventures x3, LoftyInc x2);
-      3. drop old articles that Google re-surfaces with today's date (a 2018 Sitara story).
+* [x] Reduce Google Alerts noise in Review (3 Dec 2026). Replaying the first run's 66
+      Google Alerts items: Review items 19 -> 10, Haiku $0.017.
+      1. Haiku now gives the manager's country from the text or its own knowledge, so
+         firms outside Europe and the US are dropped (LoftyInc: Nigeria; Indian, Israeli,
+         Romanian items); unsure items are checked for geography too. US firms stay in
+         scope (Andreessen Horowitz, Khosla still go to Review). Classifier test: 49/55
+         (89%), VC precision and recall 22/22.
+      2. A firm already waiting in Review from a story within 7 days is not added again;
+         unnamed items are matched on the firm's name in their headline or snippet
+         (Porsche Ventures 4 -> 1). Not applied to SEC Form D.
+      3. Google Alerts items whose link or headline shows only years two or more years
+         back are dropped before Haiku (a 2015 PEI recap, the 2018 Sitara story). The
+         snippet is not used: current stories mention earlier years ("its debut fund
+         closed in 2023").
 
 ## Step 4: Prospects and LinkedIn URLs (Tier A first)
 * Python fetches each firm's team page; one Claude call picks people and role_bucket
@@ -339,6 +348,19 @@ and name_drop_used. Adjust scoring weights and copy.
       VC vs PE / CVC / public fund, single-LP check) and fills a suggested decision, a one-line
       reason and evidence links. Zaki still makes the final call. If volume grows (e.g. US
       expansion), move it into monitor.py as a small Python agent with Sonnet and capped searches.
+* [ ] Revisit Google Alerts and source coverage (after 2 to 3 weekly runs):
+      * Risk: the 9 broad Google Alerts may flood the Review tab with uncertain firm matches.
+        Look at real volumes per alert; drop or tighten noisy queries; consider sending
+        low-confidence Google Alert firms to a digest-only list (like unclear Companies
+        House names) instead of Review.
+      * Decide the final alert set deliberately (which events, which countries, which
+        wording), not the first-draft 9.
+      * Coverage audit: are we missing outlets or registers? Candidates to assess: national
+        startup press (UKTN, Maddyness UK/FR, Silicon Canals NL, Deutsche Startups /
+        Gruenderszene DE, El Referente ES, StartupItalia IT, Breakit SE, ArcticStartup
+        Nordics), press-release wires (PR Newswire, Business Wire), fund registers (ESMA
+        EuVECA register, Luxembourg CSSF, Spain CNMV, France AMF), and GP posts on LinkedIn.
+        For each: does it have a feed, is it blocked, and does it add firms we miss today?
 * [ ] Clay paid month runs 17 Nov to 17 Dec 2026 ($185, Launch credits). Use the credits
       on step 4 LinkedIn URL misses before then; cancel before 17 Dec if not renewing.
 

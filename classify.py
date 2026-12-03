@@ -65,8 +65,10 @@ Fields:
 written ("II", "3"), else "".
 * amount_m: money raised so far, in millions of the currency; target_m: the target in \
 millions; currency: ISO code (EUR, GBP, USD). Use null / "" when not stated. Never guess.
-* firm_country: the manager's HQ country in English ("United Kingdom", "Germany"), \
-"" if not stated or known.
+* firm_country: the manager's HQ country in English ("United Kingdom", "Germany"). \
+Use the text first ("Lagos-based", "the Toronto firm"); if the text does not say, use \
+your own knowledge of the firm (Andreessen Horowitz -> "United States"). "" only if \
+neither tells you.
 * evidence: a short exact quote (copied character for character) from the item text \
 that supports your category. Never paraphrase.
 * summary: one plain sentence saying what happened."""

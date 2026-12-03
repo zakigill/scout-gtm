@@ -74,9 +74,12 @@ def pitchbook_dropped():
 
 def handling_order(pair):
     """Final closes last, so when outlets disagree on one event the "still raising"
-    reading is the one kept (the duplicate check then skips the final close)."""
+    reading is the one kept (the duplicate check then skips the final close).
+    Items with no firm name go after those with one, so when several outlets cover
+    one story, the Review row is the one that names the firm."""
     _, res = pair
-    return res.get("category") == "vc_fund_event" and res.get("trigger_type") == "final_close"
+    final = res.get("category") == "vc_fund_event" and res.get("trigger_type") == "final_close"
+    return (final, not (res.get("firm_name") or "").strip())
 
 
 def short_hash(text):
@@ -94,6 +97,24 @@ def passes_keywords(item):
         return True
     text = f"{item['title']} {item['summary']}"
     return any(re.search(p, text, re.IGNORECASE) for p in config.NEWS_KEYWORD_PATTERNS)
+
+
+def latest_year_if_old(item):
+    """For Google Alerts: the newest year in the link and headline, if it is two or
+    more years ago; else None.
+
+    Google dates an alert item by when it found the page, so old pages (a 2018 story
+    on Sitara Capital) arrive looking like today's news. News feeds carry the real
+    publication date, so this only applies to Google Alerts. The snippet is not
+    used: current stories often mention earlier years ("its debut fund closed in 2023").
+    """
+    if item.get("source_type") != "google_alert":
+        return None
+    text = " ".join([item.get("url", ""), item.get("title", "")])
+    years = [int(y) for y in re.findall(r"(?<!\d)(20\d\d)(?!\d)", text)]
+    if years and max(years) <= TODAY.year - 2:
+        return max(years)
+    return None
 
 
 def signal_row(item, res, account_id, match_status):
@@ -262,6 +283,10 @@ class Run:
             if not passes_keywords(it):
                 self.skipped["no fund keywords"] += 1
                 continue
+            old = latest_year_if_old(it)
+            if old:
+                self.skipped[f"old article (newest year mentioned {old})"] += 1
+                continue
             self.stats[it["_source"]]["passed filter"] += 1
             fresh.append(it)
         return fresh
@@ -286,8 +311,16 @@ class Run:
             # Zaki about each one every week is noise. Listed in the digest instead.
             self.unclear_registry.append(item["title"])
             return
+        country = res.get("firm_country", "")
+        out_of_scope = bool(country) and country not in IN_SCOPE_COUNTRIES
         if cat == "unsure" or not firm:
             status, rec = match_firm(firm, "", cands) if firm else ("none", None)
+            if out_of_scope and status != "matched":
+                # An unclear Indian or Nigerian fund story is not worth a Review row.
+                self.skipped[f"unsure, outside target geography ({country})"] += 1
+                return
+            if self._review_repeat(item, firm):
+                return
             self._needs_review(item, res, firm or item["title"][:80], rec,
                                f"Unsure if VC fund news: {res.get('summary', '')}")
             return
@@ -301,9 +334,10 @@ class Run:
             return
 
         # Not in Accounts: check the website (and match again on it) before adding.
-        country = res.get("firm_country", "")
-        if country and country not in IN_SCOPE_COUNTRIES:
+        if out_of_scope:
             self.skipped[f"VC fund event outside target geography ({country})"] += 1
+            return
+        if self._review_repeat(item, firm):
             return
         if self._dropped is None:
             self._dropped = pitchbook_dropped()
@@ -377,6 +411,46 @@ class Run:
             except ValueError:
                 continue
             if abs((day - other).days) <= SAME_EVENT_DAYS:
+                return True
+        return False
+
+    def _review_repeat(self, item, firm):
+        """True if this firm is already waiting in Review from a story within
+        SAME_EVENT_DAYS (e.g. three outlets on Porsche Ventures' new fund).
+
+        Not used for SEC Form D: each filing there is a separate fund vehicle.
+        When Haiku gave no firm name, the firm is looked for in the headline and
+        snippet instead ("Porsche Spins Off Its Venture Arm...", or a round-up that
+        mentions the same news).
+        """
+        def mentions(text, key):
+            # Whole words only, and not very short keys ("ap", "ta") that match anything.
+            return len(key) >= 4 and f" {key} " in f" {text} "
+
+        key = normalise_name(firm) if firm else ""
+        headline = normalise_name(f"{item.get('title', '')} {item.get('summary', '')}")
+        try:
+            day = datetime.date.fromisoformat(str(item["published"])[:10])
+        except ValueError:
+            return False
+        for s in self.signals + self.new_signals:
+            if s.get("match_status") != "needs_review" or s.get("source_type") == "sec_form_d":
+                continue
+            other_key = normalise_name(str(s.get("firm_name_raw", "")))
+            if other_key:
+                same = (other_key == key) if key else mentions(headline, other_key)
+            else:
+                # An earlier unnamed Review item: look for this firm in its summary.
+                same = bool(key) and mentions(normalise_name(s.get("trigger_summary", "")),
+                                              key)
+            if not same:
+                continue
+            try:
+                other = datetime.date.fromisoformat(str(s.get("event_date"))[:10])
+            except ValueError:
+                continue
+            if abs((day - other).days) <= SAME_EVENT_DAYS:
+                self.skipped["same story already waiting in Review"] += 1
                 return True
         return False
 
