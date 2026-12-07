@@ -42,7 +42,9 @@ Full detail in docs/scout-context.md, section 2. For the code:
   (activate with `source .venv/bin/activate`).
 * Packages are listed in `requirements.txt`. Add any new package there.
 * Scheduled runs: GitHub Actions, `.github/workflows/monitor.yml` (Mondays 06:17 UTC,
-  30-minute timeout, plus a manual "Run workflow" button). The digest goes to the run's
+  with backups Monday 10:17 / 14:17 and Tuesday 06:17 that end in seconds if the week's
+  run already succeeded; 30-minute timeout, plus a manual "Run workflow" button that
+  always runs in full). Each successful run stamps cell T1 of the Signal Priority tab. The digest goes to the run's
   job summary on GitHub (private to the repo), never to Slack or any Scout channel.
   One failed source is reported and the run carries on; if every source fails, every
   Haiku call fails or the script crashes, the job fails so GitHub emails Zaki.

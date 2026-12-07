@@ -722,6 +722,9 @@ def main():
         problems.append("Every source failed to fetch.")
     if results and all(r.get("category") == "error" for r in results):
         problems.append(f"Every Haiku call failed ({results[0].get('summary', '')[:150]}).")
+    if not args.dry_run and not problems:
+        # Only a full, successful run counts as "the last monitor run".
+        print(priority.write_last_run())
     write_job_summary(run.summary_markdown(review_added, tiers_after, problems))
     if problems:
         print("\nRUN FAILED: " + " ".join(problems))

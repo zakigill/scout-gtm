@@ -16,6 +16,7 @@ Run:  python priority.py --backfill [--dry-run]   (mark firms from Signals so fa
 
 import argparse
 import datetime
+import os
 
 import sheet
 
@@ -46,6 +47,10 @@ FORMULAS = {
 }
 # Blocks of plain columns written by code (A:D, H:K, M:R), between the formulas.
 BLOCKS = [("A", "D", HEADER[0:4]), ("H", "K", HEADER[7:11]), ("M", "R", HEADER[12:18])]
+# "Last monitor run: ..." sits right of the table (column T, row 1). Not above it: the
+# header formulas and the Signal Roundup tab read the table from row 2, and the
+# rebuild only clears A:R from row 2 down, so this cell survives every rebuild.
+LAST_RUN_CELL = "T1"
 
 
 def reason(signal):
@@ -206,6 +211,18 @@ def refresh_tab(accounts, signals, dry_run=False):
                           "values": [[r.get(c, "") for c in cols] for r in rows]}
                          for a, b, cols in BLOCKS], value_input_option="RAW")
     return rows
+
+
+def write_last_run():
+    """Stamp the tab with the time of the last full monitor run (UTC)."""
+    run_no = os.environ.get("GITHUB_RUN_NUMBER")
+    when = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    text = f"Last monitor run: {when} " + (f"(run #{run_no})" if run_no else "(local run)")
+    ws = sheet.tab(TAB)
+    if ws.col_count < 20:
+        ws.add_cols(20 - ws.col_count)
+    ws.update(range_name=LAST_RUN_CELL, values=[[text]], value_input_option="RAW")
+    return text
 
 
 # --- Backfill ---------------------------------------------------------------------

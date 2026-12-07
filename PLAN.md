@@ -300,6 +300,19 @@ committed and pushed. Monday schedule still OFF.
          snippet is not used: current stories mention earlier years ("its debut fund
          closed in 2023").
 
+
+### Backup schedules (7 Dec 2026)
+* [x] GitHub sometimes drops scheduled runs, so monitor.yml has backups besides Monday
+      06:17 UTC: Monday 10:17 and 14:17, Tuesday 06:17. Every scheduled run first asks
+      the GitHub API (GITHUB_TOKEN, read-only permissions) whether this workflow already
+      has a successful run since Monday 00:00 UTC. If yes, all later steps are skipped:
+      the job ends green in seconds, no Claude calls, no Sheet writes. A failed Monday
+      run therefore also gets retried. Manual "Run workflow" runs skip the check and
+      always run in full.
+* [x] Each full, successful run writes "Last monitor run: <UTC time> (run #N)" to cell
+      T1 of the Signal Priority tab (right of the table, so the weekly rebuild of A:R
+      and the Signal Roundup formula are untouched).
+
 ## Step 4: Prospects and LinkedIn URLs (Tier A first)
 * Python fetches each firm's team page; one Claude call picks people and role_bucket
   (instructions adapted from the scout-fund-team-prospects skill).

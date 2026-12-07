@@ -5,7 +5,18 @@ on:
     # Mondays 06:17 UTC: before the working day, and off the busy :00 minute when
     # GitHub delays or drops scheduled runs.
     - cron: "17 6 * * 1"
-  workflow_dispatch:       # adds a "Run workflow" button for manual runs
+    # Backups, because GitHub sometimes drops scheduled runs. Each one first checks
+    # whether the monitor already succeeded this week (since Monday 00:00 UTC) and,
+    # if so, ends in seconds without doing anything.
+    - cron: "17 10 * * 1"
+    - cron: "17 14 * * 1"
+    - cron: "17 6 * * 2"
+  workflow_dispatch:       # adds a "Run workflow" button; manual runs always run in full
+
+# The check reads this workflow's run history; nothing else needs more than reading.
+permissions:
+  actions: read
+  contents: read
 
 jobs:
   run:
@@ -13,21 +24,45 @@ jobs:
     # SEC takes about 7 minutes; anything near 30 means something is stuck.
     timeout-minutes: 30
     steps:
+      - name: Skip if this week's monitor already succeeded
+        id: check
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Most recent Monday 00:00 UTC (today, if today is Monday).
+          days_since_monday=$(( ($(date -u +%u) + 6) % 7 ))
+          since=$(date -u -d "today - ${days_since_monday} days" +%Y-%m-%dT00:00:00Z)
+          # Successful runs of this workflow (any trigger) created since then. This
+          # run is still in progress, so it never counts itself.
+          done=$(gh api -X GET "repos/${{ github.repository }}/actions/workflows/monitor.yml/runs" \
+                   -f status=success -f created=">=${since}" -f per_page=1 --jq '.total_count')
+          echo "Successful runs since ${since}: ${done}"
+          if [ "${done}" -gt 0 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Monitor already succeeded this week: nothing to do." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != 'true'
 
       - uses: actions/setup-python@v5
+        if: steps.check.outputs.skip != 'true'
         with:
           python-version: "3.12"
 
       - name: Install packages
+        if: steps.check.outputs.skip != 'true'
         run: pip install -r requirements.txt
 
       - name: Recreate Google key file
+        if: steps.check.outputs.skip != 'true'
         env:
           GOOGLE_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
         run: printf '%s' "$GOOGLE_JSON" > service-account.json
 
       - name: Run monitor
+        if: steps.check.outputs.skip != 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           COMPANIES_HOUSE_API_KEY: ${{ secrets.COMPANIES_HOUSE_API_KEY }}
