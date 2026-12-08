@@ -273,6 +273,10 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
   `outreach.py` + `outreach_app.py`: step 5 (local Streamlit app, `streamlit run
   outreach_app.py`: invite / T1 / T2 / T3 / replied queues; each click appends a Touches
   row and sets only outreach_status, invite_date, accepted_date on People).
+  It runs permanently at http://localhost:8501 (this Mac only) via the login agent
+  ~/Library/LaunchAgents/com.scout.outreach-app.plist (log:
+  ~/Library/Logs/scout-outreach-app.log). After code changes, refresh the page; to
+  restart it: launchctl kickstart -k gui/$(id -u)/com.scout.outreach-app
 * `sources/`: one module per signal source, each with fetch(since) -> items.
   Source -> source_type: companies_house.py -> companies_house; rss.py and
   realdeals.py -> news_rss; google_alerts.py -> google_alert; sec_form_d.py ->

@@ -421,6 +421,8 @@ no HeyReach yet.
       after T2), Replied, To invite (signal priority, then Tier A, then B; max 3 per firm;
       IR first), Waiting, Finished, Search. Each button appends a Touches row and sets
       outreach_status / invite_date / accepted_date. Free to run (no AI calls).
+* [x] Always on (8 Dec 2026): starts at login via ~/Library/LaunchAgents/
+      com.scout.outreach-app.plist, bookmark http://localhost:8501.
 * [ ] Zaki to use it for a week and say what to change (undo button? snooze? T2/T3 drafts?).
 * [ ] On connection accepted: fetch recent posts (Apify), draft T1 with Sonnet following the
       T1 structure and "Never" rules in docs/scout-context.md section 8; name-drops picked
