@@ -414,12 +414,16 @@ Done when: Tier A accounts have People rows with LinkedIn URLs.
       the "no match" reasons.
 
 ## Step 5: Outreach
-* Push approved prospects to HeyReach (CSV or API) with personalisation variables.
-* On connection accepted: fetch recent posts (Apify), draft T1 with Sonnet following the
-  T1 structure and "Never" rules in docs/scout-context.md section 8; name-drops picked with
-  the scout-customer-name-drop skill from live customers. Write to t1_draft.
-* Zaki ticks t1_approved; approved drafts sync to HeyReach to send.
-* Every invite and message is logged in Touches.
+Manual for now (decided 8 Dec 2026): Zaki sends invites and messages himself on LinkedIn;
+no HeyReach yet.
+* [ ] Outreach interface: one place to see who to invite, who accepted and needs T1, and
+      who is due a T2 / T3, and to log each send (People.outreach_status + Touches).
+* [ ] On connection accepted: fetch recent posts (Apify), draft T1 with Sonnet following the
+      T1 structure and "Never" rules in docs/scout-context.md section 8; name-drops picked
+      with the scout-customer-name-drop skill from live customers. Write to t1_draft.
+* [ ] Zaki ticks t1_approved before a draft is sent.
+* [ ] Every invite and message is logged in Touches.
+* [ ] Later: decide on HeyReach (see Backlog "HeyReach integration").
 
 ## Step 6: Learn
 Monthly: acceptance and reply rates by tier, first_source, trigger_type, opener_type
@@ -440,6 +444,10 @@ and name_drop_used. Adjust scoring weights and copy.
       * Zaki to confirm which of the 29 drafted Clay T1s were sent (24 People rows have a
         t1_draft), and set their outreach_status / Touches rows.
       * Then reconcile outreach_status for everyone already invited or messaged.
+* [ ] HeyReach integration (parked 8 Dec 2026; outreach is manual for now). If adopted:
+      push approved prospects to HeyReach (CSV first, API later, key as HEYREACH_API_KEY
+      in .env and GitHub secrets) with personalisation variables; sync approved T1s to
+      send; pull accepted / replied back into People and Touches.
 * [ ] Zaki to review the scoring system by hand: read the rules and weights in config.py /
       score.py, check them against his own judgement of which firms are best to contact,
       spot-check a sample of A, B and C firms ("would I agree with this tier?"), and
