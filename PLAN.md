@@ -48,7 +48,7 @@ and re-running the script changes nothing.
       firms (the 5 Fund II firms plus Deep Ocean Capital and Maia Ventures from the T1
       drafts). Italy/Spain score the same geography points as the rest of Europe.
       Tiers now A 71 / B 177 / C 770 (thresholds unchanged).
-* [ ] LinkedIn export import (waiting for the download).
+* [ ] LinkedIn export import: parked, see Backlog "Prior outreach status".
 * [x] Acquired/Merged variants: any status containing "acquired"/"merged" is dropped
       (0 firms removed: the 5 "Operating Subsidiary" ones were already out).
 * [x] Review tab added (review.py): 7 exclusion_match + 2 firm_match items waiting.
@@ -430,10 +430,16 @@ and name_drop_used. Adjust scoring weights and copy.
       CURRENT_CUSTOMERS). Then refresh the Exclusions tab in Python at the start of each
       Monday run and switch off the "Refresh Scout exclusions" Claude scheduled task.
 * [x] Exclusions refresh set to twice a month (1st and 15th) until the API route exists.
-* [ ] LinkedIn data export REQUESTED 1 Dec 2026, 11:00 (Messages, Connections, Invitations).
-      Arrives by email to z.gill@hotmail.co.uk, usually within 24 hours; the download link
-      expires after about 72 hours. Claude checks Hotmail on 2 and 3 Dec. When it lands:
-      download, unzip into ~/Documents/Scout/08 LinkedIn Export/, then run the step 1 import.
+* [ ] Prior outreach status (parked 8 Dec 2026: step 5 goes ahead without it). For now
+      every People row is not_contacted and Touches is empty, so the Sheet does not know
+      who was contacted before. Do afterwards:
+      * LinkedIn data export: requested 1 Dec 2026 but no email ever arrived (checked
+        8 Dec). Re-request (Settings > Data privacy > Get a copy of your data: Messages,
+        Connections, Invitations), unzip into ~/Documents/Scout/08 LinkedIn Export/, then
+        run the step 1 import (threads with people at firms in Accounts only).
+      * Zaki to confirm which of the 29 drafted Clay T1s were sent (24 People rows have a
+        t1_draft), and set their outreach_status / Touches rows.
+      * Then reconcile outreach_status for everyone already invited or messaged.
 * [ ] Zaki to review the scoring system by hand: read the rules and weights in config.py /
       score.py, check them against his own judgement of which firms are best to contact,
       spot-check a sample of A, B and C firms ("would I agree with this tier?"), and
