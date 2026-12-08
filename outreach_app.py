@@ -16,37 +16,83 @@ import outreach
 st.set_page_config(page_title="Scout outreach", layout="wide")
 
 
-@st.cache_data(ttl=600, show_spinner="Reading the Google Sheet...")
+# The Sheet is read once and kept in memory; clicks update that copy directly, so
+# a click never re-reads the Sheet (that re-read was ~2.4s of each click's lag).
+# cache_resource, not cache_data: it hands back the same objects every rerun, so
+# the in-memory updates stick. "Reload from Sheet" reads it afresh.
+@st.cache_resource(show_spinner="Reading the Google Sheet...")
 def data():
-    return outreach.load()
+    people, accounts, touches, signals = outreach.load()
+    return {"people": people, "accounts": accounts, "touches": touches, "signals": signals}
 
 
-def do(person, action, message="", outcome=""):
-    """Log an action, then re-read the Sheet so the card moves to its next queue."""
+@st.cache_resource(show_spinner=False)
+def writer():
+    """Open tabs, headers and person_id -> row, kept between clicks (was ~1.3s a click)."""
+    return outreach.Writer()
+
+
+def done(person):
+    """Cards already acted on since the page was last drawn in full."""
+    return st.session_state.setdefault("done", {}).get(str(person["person_id"]))
+
+
+def do(person, action, message_key=None, outcome_key=None):
+    """Button callback: runs before the card is redrawn, so no extra rerun is needed
+    (and, the card being a fragment, only that card is redrawn). Shows the change at
+    once, then writes it (2 calls to the Sheet). If the write fails, the change is
+    undone in memory and the card shows the error."""
+    ss = st.session_state
+    message = ss.get(message_key, "") if message_key else ""
+    outcome = ss.get(outcome_key, "") if outcome_key else ""
+    pid = str(person["person_id"])
+    d = data()
+    touch, updates = outreach.plan_action(person, action, message, outcome)
+    before = outreach.apply_in_memory(person, d["touches"], touch, updates)
     try:
-        outreach.log_action(person, action, message, outcome)
+        writer().write(pid, touch, updates)
     except Exception as e:  # show the problem instead of a blank crash
-        st.error(f"Could not write to the Sheet: {e}")
+        outreach.undo_in_memory(person, d["touches"], touch, before)
+        ss.setdefault("errors", {})[pid] = f"Could not write to the Sheet, nothing changed: {e}"
         return
-    st.toast(f"{person['full_name']}: {action.replace('_', ' ')} logged")
-    data.clear()
-    st.rerun()
+    # The card shows a one-line "logged"; the person moves to their new queue next
+    # time the page is drawn in full (switching page or reloading).
+    ss.setdefault("done", {})[pid] = action.replace("_", " ")
+
+
+def show_error(person):
+    msg = st.session_state.setdefault("errors", {}).pop(str(person["person_id"]), None)
+    if msg:
+        st.error(msg)
+
+
+def done_line(person):
+    """A one-line stand-in for a card that has just been acted on."""
+    show_error(person)
+    action = done(person)
+    if action:
+        st.success(f"{person['full_name']}: {action} logged", icon="✅")
+        return True
+    return False
+
+
+def save_url(p, input_key):
+    """Callback for Save URL: write the pasted link (only into a blank cell)."""
+    url = st.session_state.get(input_key, "")
+    try:
+        outreach.set_linkedin_url(p, url)
+    except Exception as e:
+        st.session_state.setdefault("errors", {})[str(p["person_id"])] = str(e)
+        return
+    p["linkedin_url"], p["linkedin_url_source"] = url.strip(), "manual"
 
 
 def url_box(p, key):
     """For people with no LinkedIn URL yet: paste one and save it to People."""
     c1, c2 = st.columns([4, 1])
-    url = c1.text_input("No LinkedIn URL yet: paste it here", key=f"url_{key}",
-                        placeholder="https://www.linkedin.com/in/...")
-    if c2.button("Save URL", key=f"saveurl_{key}"):
-        try:
-            outreach.set_linkedin_url(p, url)
-        except Exception as e:
-            st.error(str(e))
-            return
-        st.toast(f"{p['full_name']}: LinkedIn URL saved")
-        data.clear()
-        st.rerun()
+    c1.text_input("No LinkedIn URL yet: paste it here", key=f"url_{key}",
+                  placeholder="https://www.linkedin.com/in/...")
+    c2.button("Save URL", key=f"saveurl_{key}", on_click=save_url, args=(p, f"url_{key}"))
 
 
 def header(card):
@@ -96,35 +142,39 @@ def reply_buttons(card, key):
     """'They replied' controls, shared by every message queue."""
     p = card["person"]
     c1, c2, c3 = st.columns(3)
-    outcome = c1.selectbox("Reply was", ["positive", "neutral", "negative"],
+    c1.selectbox("Reply was", ["positive", "neutral", "negative"],
                            key=f"oc_{key}", label_visibility="collapsed")
-    if c1.button("They replied", key=f"rep_{key}"):
-        do(p, "replied", outcome=outcome)
-    if c2.button("Meeting booked", key=f"mtg_{key}"):
-        do(p, "meeting_booked")
-    if c3.button("Not interested", key=f"ni_{key}"):
-        do(p, "not_interested")
+    c1.button("They replied", key=f"rep_{key}", on_click=do, args=(p, "replied"),
+              kwargs={"outcome_key": f"oc_{key}"})
+    c2.button("Meeting booked", key=f"mtg_{key}", on_click=do, args=(p, "meeting_booked"))
+    c3.button("Not interested", key=f"ni_{key}", on_click=do, args=(p, "not_interested"))
 
 
+@st.fragment
 def message_card(card, queue):
     """T1 / T2 / T3 card: a message box (T1 prefilled with the draft) and a Sent button."""
     p = card["person"]
+    if done_line(p):
+        return
     key = f"{queue}_{p['person_id']}"
     with st.container(border=True):
         header(card)
         if card["due"]:
             st.caption(f"Due since {card['due'].isoformat()}")
         draft = str(p["t1_draft"]) if queue == "t1" else ""
-        text = st.text_area("Message (what you actually sent is saved in Touches)",
+        st.text_area("Message (what you actually sent is saved in Touches)",
                             value=draft, key=f"msg_{key}", height=160)
-        if st.button(f"Sent {queue.upper()}", key=f"sent_{key}", type="primary"):
-            do(p, f"sent_{queue}", message=text)
+        st.button(f"Sent {queue.upper()}", key=f"sent_{key}", type="primary", on_click=do,
+                  args=(p, f"sent_{queue}"), kwargs={"message_key": f"msg_{key}"})
         reply_buttons(card, key)
         show_history(card)
 
 
+@st.fragment
 def invite_card(card):
     p = card["person"]
+    if done_line(p):
+        return
     key = f"inv_{p['person_id']}"
     url = str(p["linkedin_url"]).strip()
     st.divider()
@@ -133,16 +183,17 @@ def invite_card(card):
                 f":gray[{(p['role_bucket'] or 'unknown role').replace('_', ' ')}]")
     if url:
         c2.link_button("LinkedIn profile", url)
-    if c3.button("Invited", key=key, type="primary"):
-        do(p, "invited")
-    if c4.button("Do not contact", key=f"dnc_{key}"):
-        do(p, "do_not_contact")
+    c3.button("Invited", key=key, type="primary", on_click=do, args=(p, "invited"))
+    c4.button("Do not contact", key=f"dnc_{key}", on_click=do, args=(p, "do_not_contact"))
     if not url:
         url_box(p, key)
 
 
+@st.fragment
 def waiting_card(card):
     p = card["person"]
+    if done_line(p):
+        return
     key = f"wait_{p['person_id']}"
     with st.container(border=True):
         header(card)
@@ -152,26 +203,26 @@ def waiting_card(card):
         else:
             st.caption(f"Invited {p['invite_date'] or '(date unknown)'}: waiting to accept")
             c1, c2 = st.columns(2)
-            if c1.button("Accepted", key=key, type="primary"):
-                do(p, "accepted")
-            if c2.button("Do not contact", key=f"dnc_{key}"):
-                do(p, "do_not_contact")
+            c1.button("Accepted", key=key, type="primary", on_click=do, args=(p, "accepted"))
+            c2.button("Do not contact", key=f"dnc_{key}", on_click=do,
+                      args=(p, "do_not_contact"))
         show_history(card)
 
 
+@st.fragment
 def replied_card(card):
     p = card["person"]
+    if done_line(p):
+        return
     key = f"rpl_{p['person_id']}"
     with st.container(border=True):
         header(card)
-        text = st.text_area("Your reply", key=f"msg_{key}", height=120)
+        st.text_area("Your reply", key=f"msg_{key}", height=120)
         c1, c2, c3 = st.columns(3)
-        if c1.button("Sent reply", key=key, type="primary"):
-            do(p, "sent_reply", message=text)
-        if c2.button("Meeting booked", key=f"mtg_{key}"):
-            do(p, "meeting_booked")
-        if c3.button("Not interested", key=f"ni_{key}"):
-            do(p, "not_interested")
+        c1.button("Sent reply", key=key, type="primary", on_click=do, args=(p, "sent_reply"),
+                  kwargs={"message_key": f"msg_{key}"})
+        c2.button("Meeting booked", key=f"mtg_{key}", on_click=do, args=(p, "meeting_booked"))
+        c3.button("Not interested", key=f"ni_{key}", on_click=do, args=(p, "not_interested"))
         show_history(card)
 
 
@@ -193,8 +244,10 @@ def search(people, touches):
 
 # --- Page -------------------------------------------------------------------
 
-people, accounts, touches, signals = data()
+d = data()
+people, accounts, touches, signals = d["people"], d["accounts"], d["touches"], d["signals"]
 q = outreach.queues(people, accounts, touches, signals)
+st.session_state["done"] = {}   # a full redraw puts everyone in their new queue
 
 st.title("Scout outreach")
 with st.sidebar:
@@ -205,31 +258,45 @@ with st.sidebar:
     st.caption(f"Today: {date.today().isoformat()}")
     if st.button("Reload from Sheet"):
         data.clear()
+        writer.clear()
         st.rerun()
 
-tabs = st.tabs([f"Send T1 ({len(q['t1'])})", f"T2 due ({len(q['t2'])})",
-                f"T3 due ({len(q['t3'])})", f"Replied ({len(q['replied'])})",
-                f"To invite ({len(q['invite'])})", f"Waiting ({len(q['waiting'])})",
-                f"Finished ({len(q['finished'])})", "Search"])
+# Page buttons instead of st.tabs: tabs jump back to the first one on every rerun.
+# The chosen page lives in session_state and only that page is drawn. (A radio was
+# tried: Streamlit resets one whose labels change, and the labels carry counts.)
+PAGES = {"t1": "Send T1", "t2": "T2 due", "t3": "T3 due", "replied": "Replied",
+         "invite": "To invite", "waiting": "Waiting", "finished": "Finished",
+         "search": "Search"}
 
-for tab, name in zip(tabs[:3], ("t1", "t2", "t3")):
-    with tab:
-        if not q[name]:
-            st.info("Nothing due.")
-        by_firm(q[name], lambda card, name=name: message_card(card, name))
-with tabs[3]:
+
+def go(page_key):
+    st.session_state["page"] = page_key
+
+
+page = st.session_state.setdefault("page", "t1")
+for col, (k, name) in zip(st.columns(len(PAGES)), PAGES.items()):
+    col.button(name + (f" ({len(q[k])})" if k in q else ""), key=f"nav_{k}",
+               on_click=go, args=(k,), use_container_width=True,
+               type="primary" if k == page else "secondary")
+st.divider()
+
+if page in ("t1", "t2", "t3"):
+    if not q[page]:
+        st.info("Nothing due.")
+    by_firm(q[page], lambda card: message_card(card, page))
+elif page == "replied":
     if not q["replied"]:
         st.info("No open conversations.")
     by_firm(q["replied"], replied_card)
-with tabs[4]:
+elif page == "invite":
     st.caption("Signal-priority firms first, then Tier A, then Tier B. "
                "Send the invite on LinkedIn, then click Invited.")
     by_firm(q["invite"], invite_card)
-with tabs[5]:
+elif page == "waiting":
     by_firm(q["waiting"], waiting_card)
-with tabs[6]:
+elif page == "finished":
     for card in q["finished"]:
         p = card["person"]
         st.write(f"{p['full_name']} · {p['firm_name']} · {p['outreach_status']}")
-with tabs[7]:
+else:
     search(people, touches)

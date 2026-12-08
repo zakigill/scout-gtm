@@ -231,37 +231,88 @@ def touch_id(person_id, touch_type):
     return "t_" + hashlib.sha1(f"{person_id}|{touch_type}|{stamp}".encode()).hexdigest()[:8]
 
 
-def log_action(person, action, message_text="", outcome=""):
-    """Write one action to the Sheet: a Touches row (if it is a message) and the
-    person's status / date cells. Their replies are logged as an outcome only,
-    never with their message text."""
+def plan_action(person, action, message_text="", outcome=""):
+    """What one button click changes, without touching the Sheet:
+    (Touches row or None, {People column: new value}). Their replies are logged as
+    an outcome only, never with their message text."""
     touch_type, new_status, date_col = ACTIONS[action]
     today = date.today().isoformat()
     pid = _s(person["person_id"])
-
+    touch = None
     if touch_type:
         if action == "meeting_booked":
             outcome = "meeting_booked"
         elif action == "not_interested":
             outcome = "negative"
-        row = {"touch_id": touch_id(pid, touch_type), "date": today, "person_id": pid,
-               "account_id": person["account_id"], "channel": "linkedin",
-               "touch_type": touch_type,
-               "message_text": "" if touch_type == "reply_in" else message_text.strip(),
-               "opener_type": "", "name_drop_used": "", "outcome": outcome,
-               "sent_by": config.OUTREACH_SENT_BY}
-        ws = sheet.tab("Touches")
-        header = ws.row_values(1)
-        ws.append_rows([[row.get(c, "") for c in header]], value_input_option="RAW",
-                       table_range="A1")
-
+        touch = {"touch_id": touch_id(pid, touch_type), "date": today, "person_id": pid,
+                 "account_id": person["account_id"], "channel": "linkedin",
+                 "touch_type": touch_type,
+                 "message_text": "" if touch_type == "reply_in" else message_text.strip(),
+                 "opener_type": "", "name_drop_used": "", "outcome": outcome,
+                 "sent_by": config.OUTREACH_SENT_BY}
     updates = {}
     if new_status:
         updates["outreach_status"] = new_status
     if date_col:
         updates[date_col] = today
-    if updates:
-        _update_person(pid, updates)
+    return touch, updates
+
+
+def apply_in_memory(person, touches, touch, updates):
+    """Show the change straight away in the app's copy of the data. Returns what is
+    needed to undo it if the Sheet write then fails."""
+    before = {col: person.get(col, "") for col in updates}
+    person.update(updates)
+    if touch:
+        touches.append(touch)
+    return before
+
+
+def undo_in_memory(person, touches, touch, before):
+    person.update(before)
+    if touch and touch in touches:
+        touches.remove(touch)
+
+
+class Writer:
+    """Writes clicks to the Sheet with as few calls as possible (2 per click).
+
+    Opens both tabs and reads their headers and the People person_id column once,
+    instead of on every click. Row numbers stay valid because People rows are only
+    ever appended, never deleted or re-sorted (CLAUDE.md); a person added since
+    (people.py, the daily LinkedIn task) is looked up again when first written."""
+
+    def __init__(self):
+        self.touches_ws = sheet.tab("Touches")
+        self.touches_header = self.touches_ws.row_values(1)
+        self.people_ws = sheet.tab("People")
+        self.people_header = self.people_ws.row_values(1)
+        self._load_rows()
+
+    def _load_rows(self):
+        ids = self.people_ws.col_values(self.people_header.index("person_id") + 1)
+        self.row_of = {pid: i + 1 for i, pid in enumerate(ids)}
+
+    def write(self, person_id, touch, updates):
+        if touch:
+            self.touches_ws.append_rows([[touch.get(c, "") for c in self.touches_header]],
+                                        value_input_option="RAW", table_range="A1")
+        if updates:
+            if person_id not in self.row_of:
+                self._load_rows()
+            if person_id not in self.row_of:
+                raise ValueError(f"{person_id} not found in People")
+            row = self.row_of[person_id]
+            cells = [{"range": gspread.utils.rowcol_to_a1(
+                          row, self.people_header.index(col) + 1),
+                      "values": [[value]]} for col, value in updates.items()]
+            self.people_ws.batch_update(cells, value_input_option="RAW")
+
+
+def log_action(person, action, message_text="", outcome=""):
+    """Plan and write one action in one go (for scripts; the app uses the parts)."""
+    touch, updates = plan_action(person, action, message_text, outcome)
+    Writer().write(_s(person["person_id"]), touch, updates)
 
 
 def set_linkedin_url(person, url):
