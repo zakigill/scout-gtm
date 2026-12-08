@@ -270,6 +270,9 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
   (domain first, then normalised name). Used by build_universe.py and monitor.py alike.
 * `build_universe.py`: step 1. `score.py`: step 2. `monitor.py`: step 3.
   `people.py` and `priority.py`: step 4 (prospects from firm websites; signal-first order).
+  `outreach.py` + `outreach_app.py`: step 5 (local Streamlit app, `streamlit run
+  outreach_app.py`: invite / T1 / T2 / T3 / replied queues; each click appends a Touches
+  row and sets only outreach_status, invite_date, accepted_date on People).
 * `sources/`: one module per signal source, each with fetch(since) -> items.
   Source -> source_type: companies_house.py -> companies_house; rss.py and
   realdeals.py -> news_rss; google_alerts.py -> google_alert; sec_form_d.py ->
@@ -290,6 +293,9 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
   change to the classifier prompt).
 * Step 3 part C: Monday schedule switched back ON (06:17 UTC), digest in the GitHub
   job summary.
+* Step 5 started (manual outreach, no HeyReach): outreach app v1 built 8 Dec 2026. Timing
+  and caps in config.py (T2_AFTER_DAYS, T3_AFTER_DAYS, MAX_PEOPLE_PER_FIRM,
+  INVITES_PER_WEEK). Replies are logged as an outcome only, never their text.
 * Step 4 part A built: `people.py` (team pages -> Sonnet picks up to 5 people -> name
   check; signal-priority firms first, then Open Funds), `priority.py` (signal priority
   columns, Signal Priority tab, backfill). monitor.py marks priorities and runs

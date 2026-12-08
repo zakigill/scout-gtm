@@ -416,8 +416,12 @@ Done when: Tier A accounts have People rows with LinkedIn URLs.
 ## Step 5: Outreach
 Manual for now (decided 8 Dec 2026): Zaki sends invites and messages himself on LinkedIn;
 no HeyReach yet.
-* [ ] Outreach interface: one place to see who to invite, who accepted and needs T1, and
-      who is due a T2 / T3, and to log each send (People.outreach_status + Touches).
+* [x] Outreach interface (8 Dec 2026): local Streamlit app, `streamlit run outreach_app.py`
+      (logic in outreach.py). Queues: Send T1, T2 due (5 days after T1), T3 due (7 days
+      after T2), Replied, To invite (signal priority, then Tier A, then B; max 3 per firm;
+      IR first), Waiting, Finished, Search. Each button appends a Touches row and sets
+      outreach_status / invite_date / accepted_date. Free to run (no AI calls).
+* [ ] Zaki to use it for a week and say what to change (undo button? snooze? T2/T3 drafts?).
 * [ ] On connection accepted: fetch recent posts (Apify), draft T1 with Sonnet following the
       T1 structure and "Never" rules in docs/scout-context.md section 8; name-drops picked
       with the scout-customer-name-drop skill from live customers. Write to t1_draft.

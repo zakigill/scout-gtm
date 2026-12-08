@@ -84,6 +84,22 @@ FUZZY_MATCH_THRESHOLD = 0.88
 
 RECONTACT_COOLDOWN_DAYS = 90
 
+# Follow-up timing for the outreach app (outreach.py). Days counted from the
+# previous message, only while the person has not replied.
+T2_AFTER_DAYS = 5   # T2 is due 5 days after T1
+T3_AFTER_DAYS = 7   # T3 is due 7 days after T2; after T3 the sequence stops
+
+# Invite queue: at most this many people per firm in the sequence at once, and a
+# weekly cap shown in the app (LinkedIn restricts accounts that invite too fast).
+MAX_PEOPLE_PER_FIRM = 3
+INVITES_PER_WEEK = 100
+INVITE_QUEUE_SIZE = 30   # how many invite suggestions the app shows at once
+OUTREACH_SENT_BY = "Zaki"
+
+# Who to invite first at a firm (lower = earlier). IR feels the fundraising pain most.
+ROLE_ORDER = {"fundraising_ir": 0, "partner_budget_holder": 1, "junior_daily_user": 2,
+              "other": 3, "": 4}
+
 # --- Models ----------------------------------------------------------------
 
 MODEL_EXTRACT = "claude-haiku-5-5"
