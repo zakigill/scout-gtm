@@ -34,17 +34,32 @@ def do(person, action, message="", outcome=""):
 
 
 def header(card):
+    """The person's line. Firm details are shown once, in the firm block above."""
     p = card["person"]
-    name = p["full_name"]
     url = str(p["linkedin_url"]).strip()
-    st.markdown(f"**{name}** · {p['title']} · {p['firm_name']}")
-    st.caption(card["reason"])
-    st.caption(card["source"])
-    c1, c2, _ = st.columns([1, 1, 2])
+    c1, c2 = st.columns([4, 1])
+    c1.markdown(f"**{p['full_name']}** · {p['title']}")
     if url:
-        c1.link_button("Open LinkedIn profile", url)
-    if card["source_url"]:
-        c2.link_button("Open signal source", card["source_url"])
+        c2.link_button("LinkedIn profile", url)
+
+
+def by_firm(cards, show_card):
+    """Draw cards grouped by firm, in queue order: one bordered block per firm with
+    the firm's name, why it is a target and its signal source, then its people."""
+    groups = {}
+    for card in cards:
+        groups.setdefault(card["person"]["account_id"], []).append(card)
+    for firm_cards in groups.values():
+        first = firm_cards[0]
+        with st.container(border=True):
+            st.subheader(f"{first['person']['firm_name']}  ({len(firm_cards)})")
+            st.caption(first["reason"])
+            c1, c2 = st.columns([4, 1])
+            c1.caption(first["source"])
+            if first["source_url"]:
+                c2.link_button("Signal source", first["source_url"])
+            for card in firm_cards:
+                show_card(card)
 
 
 def show_history(card):
@@ -93,14 +108,17 @@ def message_card(card, queue):
 def invite_card(card):
     p = card["person"]
     key = f"inv_{p['person_id']}"
-    with st.container(border=True):
-        header(card)
-        st.caption(f"Role: {p['role_bucket'] or 'unknown'}")
-        c1, c2 = st.columns(2)
-        if c1.button("Invited", key=key, type="primary"):
-            do(p, "invited")
-        if c2.button("Do not contact", key=f"dnc_{key}"):
-            do(p, "do_not_contact")
+    url = str(p["linkedin_url"]).strip()
+    st.divider()
+    c1, c2, c3, c4 = st.columns([4, 1, 1, 1])
+    c1.markdown(f"**{p['full_name']}** · {p['title']}  \n"
+                f":gray[{(p['role_bucket'] or 'unknown role').replace('_', ' ')}]")
+    if url:
+        c2.link_button("LinkedIn profile", url)
+    if c3.button("Invited", key=key, type="primary"):
+        do(p, "invited")
+    if c4.button("Do not contact", key=f"dnc_{key}"):
+        do(p, "do_not_contact")
 
 
 def waiting_card(card):
@@ -178,21 +196,17 @@ for tab, name in zip(tabs[:3], ("t1", "t2", "t3")):
     with tab:
         if not q[name]:
             st.info("Nothing due.")
-        for card in q[name]:
-            message_card(card, name)
+        by_firm(q[name], lambda card, name=name: message_card(card, name))
 with tabs[3]:
     if not q["replied"]:
         st.info("No open conversations.")
-    for card in q["replied"]:
-        replied_card(card)
+    by_firm(q["replied"], replied_card)
 with tabs[4]:
     st.caption("Signal-priority firms first, then Tier A, then Tier B. "
                "Send the invite on LinkedIn, then click Invited.")
-    for card in q["invite"]:
-        invite_card(card)
+    by_firm(q["invite"], invite_card)
 with tabs[5]:
-    for card in q["waiting"]:
-        waiting_card(card)
+    by_firm(q["waiting"], waiting_card)
 with tabs[6]:
     for card in q["finished"]:
         p = card["person"]

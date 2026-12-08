@@ -188,10 +188,11 @@ def queues(people, accounts, touches, signals, today=None):
         aid = c["person"]["account_id"]
         if per_firm.get(aid, 0) >= config.MAX_PEOPLE_PER_FIRM:
             continue
+        firms_shown = {x["person"]["account_id"] for x in out["invite"]}
+        if aid not in firms_shown and len(firms_shown) >= config.INVITE_QUEUE_FIRMS:
+            continue   # list is full; keep going only to finish firms already shown
         per_firm[aid] = per_firm.get(aid, 0) + 1
         out["invite"].append(c)
-        if len(out["invite"]) >= config.INVITE_QUEUE_SIZE:
-            break
 
     out["waiting"].sort(key=lambda c: c["due"] or date.max)
     return out

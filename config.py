@@ -93,7 +93,7 @@ T3_AFTER_DAYS = 7   # T3 is due 7 days after T2; after T3 the sequence stops
 # weekly cap shown in the app (LinkedIn restricts accounts that invite too fast).
 MAX_PEOPLE_PER_FIRM = 3
 INVITES_PER_WEEK = 100
-INVITE_QUEUE_SIZE = 30   # how many invite suggestions the app shows at once
+INVITE_QUEUE_FIRMS = 10  # how many firms the invite tab shows at once (all their people)
 OUTREACH_SENT_BY = "Zaki"
 
 # Who to invite first at a firm (lower = earlier). IR feels the fundraising pain most.
