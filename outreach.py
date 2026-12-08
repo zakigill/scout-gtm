@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 import gspread
 
 import config
+import priority
 import sheet
 
 # Statuses where the sequence is over: never queue these people again.
@@ -19,11 +20,50 @@ CLOSED = {"not_interested", "do_not_contact", "meeting_booked"}
 
 
 def load():
-    """Read the three tabs the app needs."""
+    """Read the tabs the app needs."""
     _, people = sheet.read_tab("People")
     _, accounts = sheet.read_tab("Accounts")
     _, touches = sheet.read_tab("Touches")
-    return people, {a["account_id"]: a for a in accounts}, touches
+    _, signals = sheet.read_tab("Signals")
+    return people, {a["account_id"]: a for a in accounts}, touches, signals
+
+
+# How each source_type is shown on a card.
+SOURCE_LABELS = {
+    "pitchbook_seed": "PitchBook (October 2026 snapshot)",
+    "clay_alert": "Clay alert", "news_rss": "News", "google_alert": "Google Alert",
+    "companies_house": "Companies House", "sec_form_d": "SEC Form D",
+    "eif_bbb": "EIF / British Business Bank", "linkedin_post": "LinkedIn post",
+    "manual": "Prior list (manual)",
+}
+
+
+def firm_signals(signals):
+    """{account_id: the signal to show on the card}: the newest priority signal (the
+    same one the Signal Priority tab uses), else the newest matched signal of any kind."""
+    latest = {}
+    for s in signals:
+        aid = _s(s.get("account_id"))
+        if aid and s.get("match_status") in ("matched", "new_account"):
+            if aid not in latest or _s(s["event_date"]) > _s(latest[aid]["event_date"]):
+                latest[aid] = s
+    latest.update(priority.latest_priority_signals(signals))
+    return latest
+
+
+def source_line(account, signal):
+    """(text, link) saying where the firm's signal came from, for the card."""
+    if signal:
+        label = SOURCE_LABELS.get(_s(signal["source_type"]), _s(signal["source_type"]))
+        name = _s(signal["source_name"])
+        what = _s(signal["trigger_type"]).replace("_", " ")
+        fund = _s(signal["fund_name"])
+        text = f"Signal: {what}" + (f", {fund}" if fund else "") + \
+               f" ({_s(signal['event_date'])[:10]}) · Source: {label}" + \
+               (f", {name}" if name and name != label else "")
+        return text, _s(signal["source_url"])
+    first = _s(account.get("first_source"))
+    return "No signal yet · Source: " + SOURCE_LABELS.get(first, first or "unknown"), ""
 
 
 def _s(value):
@@ -54,7 +94,8 @@ def last_date(person_touches, touch_type):
 def firm_reason(account):
     """One line on why this firm is a target, for the card."""
     if _s(account.get("signal_priority")) == "yes":
-        return "Signal priority: " + _s(account.get("priority_reason"))
+        # The signal itself (and its source) is on the line below, from Signals.
+        return "Signal priority since " + _s(account.get("signal_priority_since"))[:10]
     return "Tier {}, score {}, {}".format(_s(account.get("tier")) or "?",
                                          _s(account.get("total_score")) or "?",
                                          _s(account.get("status")).replace("_", " "))
@@ -116,10 +157,11 @@ def _can_invite(person, account):
         _s(account.get("status")) in ("raising_now", "likely_raising_soon")
 
 
-def queues(people, accounts, touches, today=None):
+def queues(people, accounts, touches, signals, today=None):
     """Return {queue name: [card dicts]} for the app."""
     today = today or date.today()
     by_person = history(touches)
+    latest = firm_signals(signals)
     out = {q: [] for q in ("invite", "t1", "t2", "t3", "replied", "waiting", "finished")}
     in_sequence = {}   # account_id -> people already contacted at that firm
     candidates = []
@@ -128,8 +170,10 @@ def queues(people, accounts, touches, today=None):
         account = accounts.get(_s(p["account_id"]), {})
         hist = by_person.get(pid, [])
         queue, due = stage(p, hist, today)
+        source, source_url = source_line(account, latest.get(_s(p["account_id"])))
         card = {"person": p, "account": account, "touches": hist, "due": due,
-                "reason": firm_reason(account) if account else ""}
+                "reason": firm_reason(account) if account else "",
+                "source": source, "source_url": source_url}
         if queue != "invite":
             in_sequence[p["account_id"]] = in_sequence.get(p["account_id"], 0) + 1
             out[queue].append(card)

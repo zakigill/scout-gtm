@@ -39,8 +39,12 @@ def header(card):
     url = str(p["linkedin_url"]).strip()
     st.markdown(f"**{name}** · {p['title']} · {p['firm_name']}")
     st.caption(card["reason"])
+    st.caption(card["source"])
+    c1, c2, _ = st.columns([1, 1, 2])
     if url:
-        st.link_button("Open LinkedIn profile", url)
+        c1.link_button("Open LinkedIn profile", url)
+    if card["source_url"]:
+        c2.link_button("Open signal source", card["source_url"])
 
 
 def show_history(card):
@@ -151,8 +155,8 @@ def search(people, touches):
 
 # --- Page -------------------------------------------------------------------
 
-people, accounts, touches = data()
-q = outreach.queues(people, accounts, touches)
+people, accounts, touches, signals = data()
+q = outreach.queues(people, accounts, touches, signals)
 
 st.title("Scout outreach")
 with st.sidebar:
