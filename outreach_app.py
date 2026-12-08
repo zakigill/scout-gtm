@@ -33,6 +33,22 @@ def do(person, action, message="", outcome=""):
     st.rerun()
 
 
+def url_box(p, key):
+    """For people with no LinkedIn URL yet: paste one and save it to People."""
+    c1, c2 = st.columns([4, 1])
+    url = c1.text_input("No LinkedIn URL yet: paste it here", key=f"url_{key}",
+                        placeholder="https://www.linkedin.com/in/...")
+    if c2.button("Save URL", key=f"saveurl_{key}"):
+        try:
+            outreach.set_linkedin_url(p, url)
+        except Exception as e:
+            st.error(str(e))
+            return
+        st.toast(f"{p['full_name']}: LinkedIn URL saved")
+        data.clear()
+        st.rerun()
+
+
 def header(card):
     """The person's line. Firm details are shown once, in the firm block above."""
     p = card["person"]
@@ -41,6 +57,8 @@ def header(card):
     c1.markdown(f"**{p['full_name']}** · {p['title']}")
     if url:
         c2.link_button("LinkedIn profile", url)
+    else:
+        url_box(p, p["person_id"])
 
 
 def by_firm(cards, show_card):
@@ -119,6 +137,8 @@ def invite_card(card):
         do(p, "invited")
     if c4.button("Do not contact", key=f"dnc_{key}"):
         do(p, "do_not_contact")
+    if not url:
+        url_box(p, key)
 
 
 def waiting_card(card):

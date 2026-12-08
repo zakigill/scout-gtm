@@ -7,6 +7,7 @@ accepted_date on the person's People row. No other People cell is ever written.
 """
 
 import hashlib
+import re
 from datetime import date, datetime, timedelta
 
 import gspread
@@ -147,7 +148,9 @@ def _invite_rank(person, account):
 
 
 def _can_invite(person, account):
-    if not _s(person["linkedin_url"]) or not account:
+    # People with no LinkedIn URL are still shown (with a box to paste one): hiding
+    # them hid Molten's IR principal, the best person at the firm.
+    if not account:
         return False
     if _s(account.get("status")) == "excluded":
         return False
@@ -259,6 +262,23 @@ def log_action(person, action, message_text="", outcome=""):
         updates[date_col] = today
     if updates:
         _update_person(pid, updates)
+
+
+def set_linkedin_url(person, url):
+    """Save a LinkedIn URL Zaki pasted. Only fills a blank linkedin_url (the daily
+    lookup task and earlier finds are never overwritten)."""
+    url = url.strip()
+    if not re.match(r"https?://([a-z]+\.)?linkedin\.com/in/", url):
+        raise ValueError("That does not look like a LinkedIn profile link (linkedin.com/in/...)")
+    ws = sheet.tab("People")
+    header = ws.row_values(1)
+    ids = ws.col_values(header.index("person_id") + 1)
+    row = ids.index(_s(person["person_id"])) + 1
+    current = ws.cell(row, header.index("linkedin_url") + 1).value
+    if _s(current or ""):
+        raise ValueError(f"Already has a LinkedIn URL: {current}")
+    _update_person(_s(person["person_id"]),
+                   {"linkedin_url": url, "linkedin_url_source": "manual"})
 
 
 def _update_person(person_id, updates):
