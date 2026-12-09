@@ -198,6 +198,49 @@ def stage(person, person_touches, today):
     return "invite", None
 
 
+def tracking(person, person_touches, person_skips, current_signal_id, today):
+    """The People tracking columns for one person (config.PEOPLE_TRACKING_COLUMNS),
+    worked out from their Touches and Skips the same way the app's pages are."""
+    hist = sorted(person_touches, key=lambda t: _s(t.get("date")))
+    last = hist[-1] if hist else {}
+    outcomes = [t for t in hist if _s(t.get("outcome"))]
+    queue, due = stage(person, hist, today)
+    next_touch = "send T3" if last_date(hist, "t2") else "send T2"
+    next_step = {"invite": "invite", "t1": "send T1", "t2": "send T2", "t3": "send T3",
+                 "replied": "reply", "finished": "none"}.get(queue)
+    if queue == "waiting":
+        next_step = next_touch if due else "wait to accept"
+    skippable = queue == "invite" or (queue == "waiting" and not due)
+    skip = active_skip(person_skips, current_signal_id, today) if skippable else None
+    reason = ""
+    if skip:
+        reason = _s(skip.get("reason")) + (f": {_s(skip.get('reason_detail'))}"
+                                            if _s(skip.get("reason_detail")) else "")
+
+    def sent(kind):
+        d = last_date(hist, kind)
+        return d.isoformat() if d else ""
+
+    return {"last_touch": _s(last.get("touch_type")),
+            "last_touch_date": _s(last.get("date"))[:10],
+            "last_outcome": _s(outcomes[-1].get("outcome")) if outcomes else "",
+            "next_step": next_step or "none",
+            "next_step_due": due.isoformat() if due else "",
+            "skip_status": ({"skip": "skipped", "snooze": "snoozed"}.get(_s(skip.get("kind")), "")
+                            if skip else ""),
+            "skip_reason": reason,
+            "skip_until": _s(skip.get("snooze_until")) if skip else "",
+            "t1_sent_date": sent("t1"), "t2_sent_date": sent("t2"), "t3_sent_date": sent("t3")}
+
+
+def tracking_for(person, people_touches, skips, signals, today=None):
+    """tracking() for one person from the app's in-memory data."""
+    pid, aid = _s(person["person_id"]), _s(person["account_id"])
+    return tracking(person, [t for t in people_touches if _s(t.get("person_id")) == pid],
+                    [s for s in skips if _s(s.get("person_id")) == pid],
+                    signal_id(firm_signals(signals).get(aid)), today or date.today())
+
+
 def _invite_rank(person, account):
     """Sort key: signal priority (newest first), then tier A before B, by score."""
     priority = _s(account.get("signal_priority")) == "yes"
@@ -265,7 +308,13 @@ def queues(people, accounts, touches, signals, today=None, skips=()):
                 "team_page": pages.get(_s(p["account_id"]), ""),
                 "website": ("https://" + _s(account.get("website_domain")))
                 if account and _s(account.get("website_domain")) else ""}
-        if queue != "invite":
+        if queue == "waiting" and not due:
+            # Invited, not yet accepted: can be skipped too ("Has not accepted my
+            # LinkedIn request"); still counts toward the firm's cap either way.
+            in_sequence[p["account_id"]] = in_sequence.get(p["account_id"], 0) + 1
+            card["skip"] = active_skip(skips_by_person.get(pid, []), signal_id(signal), today)
+            out["skipped" if card["skip"] else "waiting"].append(card)
+        elif queue != "invite":
             in_sequence[p["account_id"]] = in_sequence.get(p["account_id"], 0) + 1
             out[queue].append(card)
         elif _can_invite(p, account):
@@ -384,20 +433,28 @@ class Writer:
         ids = self.people_ws.col_values(self.people_header.index("person_id") + 1)
         self.row_of = {pid: i + 1 for i, pid in enumerate(ids)}
 
+    def update_people(self, updates_by_person):
+        """{person_id: {column: value}} in one request. Columns the People tab does
+        not have (yet) are left out, so the app works before --sync-people adds them."""
+        cells = []
+        for pid, updates in updates_by_person.items():
+            if pid not in self.row_of:
+                self._load_rows()
+            if pid not in self.row_of:
+                raise ValueError(f"{pid} not found in People")
+            cells += [{"range": gspread.utils.rowcol_to_a1(
+                           self.row_of[pid], self.people_header.index(col) + 1),
+                       "values": [[value]]}
+                      for col, value in updates.items() if col in self.people_header]
+        if cells:
+            self.people_ws.batch_update(cells, value_input_option="RAW")
+
     def write(self, person_id, touch, updates):
         if touch:
             self.touches_ws.append_rows([[touch.get(c, "") for c in self.touches_header]],
                                         value_input_option="RAW", table_range="A1")
         if updates:
-            if person_id not in self.row_of:
-                self._load_rows()
-            if person_id not in self.row_of:
-                raise ValueError(f"{person_id} not found in People")
-            row = self.row_of[person_id]
-            cells = [{"range": gspread.utils.rowcol_to_a1(
-                          row, self.people_header.index(col) + 1),
-                      "values": [[value]]} for col, value in updates.items()]
-            self.people_ws.batch_update(cells, value_input_option="RAW")
+            self.update_people({person_id: updates})
 
 
     # --- Skips ----------------------------------------------------------------
@@ -495,3 +552,75 @@ def _update_person(person_id, updates):
     cells = [{"range": gspread.utils.rowcol_to_a1(row, header.index(col) + 1),
               "values": [[value]]} for col, value in updates.items()]
     ws.batch_update(cells, value_input_option="RAW")
+
+
+# --- People tracking columns ---------------------------------------------------------
+
+def ensure_people_columns():
+    """Add config.PEOPLE_TRACKING_COLUMNS at the end of the People tab (approved by
+    Zaki 9 Dec 2026), with dropdowns for the fixed values. Existing columns never move."""
+    ws = sheet.tab("People")
+    header = ws.row_values(1)
+    missing = [c for c in config.PEOPLE_TRACKING_COLUMNS if c not in header]
+    if not missing:
+        return []
+    if ws.col_count < len(header) + len(missing):
+        ws.add_cols(len(header) + len(missing) - ws.col_count)
+    start = len(header) + 1
+    ws.update([missing], gspread.utils.rowcol_to_a1(1, start), value_input_option="RAW")
+    ws.format(f"{gspread.utils.rowcol_to_a1(1, start)}:"
+              f"{gspread.utils.rowcol_to_a1(1, start + len(missing) - 1)}",
+              {"textFormat": {"bold": True}})
+    dropdowns = {"next_step": config.NEXT_STEPS, "skip_status": ["skipped", "snoozed"],
+                 "last_touch": ["invite", "t1", "t2", "t3", "reply_in", "reply_out"]}
+    requests_ = []
+    for col, values in dropdowns.items():
+        if col in missing:
+            idx = start - 1 + missing.index(col)
+            requests_.append({"setDataValidation": {
+                "range": {"sheetId": ws.id, "startRowIndex": 1, "startColumnIndex": idx,
+                          "endColumnIndex": idx + 1},
+                "rule": {"condition": {"type": "ONE_OF_LIST",
+                                       "values": [{"userEnteredValue": v} for v in values]},
+                         "strict": False, "showCustomUi": True}}})
+    if requests_:
+        sheet.spreadsheet().batch_update({"requests": requests_})
+    return missing
+
+
+def sync_people(dry_run=False, log=print):
+    """Recompute the tracking columns for everyone from Touches and Skips, and write
+    only the cells that changed. People is re-read here, just before writing, and
+    only these columns are written (nothing else on the row is touched)."""
+    people, accounts, touches, signals = load()
+    skips = load_skips()
+    by_person, skips_by_person = history(touches), {}
+    for s in skips:
+        skips_by_person.setdefault(_s(s.get("person_id")), []).append(s)
+    latest, today = firm_signals(signals), date.today()
+    changes = {}
+    for p in people:
+        pid = _s(p["person_id"])
+        new = tracking(p, by_person.get(pid, []), skips_by_person.get(pid, []),
+                       signal_id(latest.get(_s(p["account_id"]))), today)
+        diff = {k: v for k, v in new.items() if _s(p.get(k)) != v}
+        if diff:
+            changes[pid] = diff
+    log(f"People rows to update: {len(changes)} of {len(people)}")
+    if changes and not dry_run:
+        Writer().update_people(changes)
+    return len(changes)
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description="Outreach helpers")
+    ap.add_argument("--sync-people", action="store_true",
+                    help="add the tracking columns if missing, then recompute them")
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+    if args.sync_people:
+        if not args.dry_run:
+            added = ensure_people_columns()
+            print(f"Columns added to People: {added or 'none (already there)'}")
+        sync_people(dry_run=args.dry_run)

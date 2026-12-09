@@ -429,6 +429,11 @@ no HeyReach yet.
       new signal brings people back (ends a snooze early). Never touches
       outreach_status / do_not_contact. Tests: python tests/test_outreach.py.
 * [x] T2 / T3 counted in working days (5 and 7); public holidays not skipped.
+* [x] People tracking columns (9 Dec 2026): last_touch, next_step, next_step_due,
+      skip_status ... at the end of People, kept current by the app and
+      `python outreach.py --sync-people`. Skip / Snooze also on Waiting to accept
+      (reasons now include "Has already ignored me on LinkedIn" and "Has not accepted
+      my LinkedIn request"). Page bar: tiles with icons, people and firm counts.
 * [x] Team page button per firm; up to 5 people per firm.
 * [ ] Zaki to use it for a week and say what to change (undo button? snooze? T2/T3 drafts?).
 * [x] Message suggestions (9 Dec 2026): T2 / T3 boxes prefilled with Zaki's wording

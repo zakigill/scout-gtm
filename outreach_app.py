@@ -60,8 +60,13 @@ def do(person, action, message_key=None, outcome_key=None):
     d = data()
     touch, updates = outreach.plan_action(person, action, message, outcome)
     before = outreach.apply_in_memory(person, d["touches"], touch, updates)
+    # The People tracking columns (next step, due date, last touch...) go in the same
+    # single request, so the Sheet always shows what the app shows.
+    track = outreach.tracking_for(person, d["touches"], d["skips"], d["signals"])
+    before.update({k: person.get(k, "") for k in track if k not in before})
+    person.update(track)
     try:
-        writer().write(pid, touch, updates)
+        writer().write(pid, touch, dict(updates, **track))
     except Exception as e:  # show the problem instead of a blank crash
         outreach.undo_in_memory(person, d["touches"], touch, before)
         ss.setdefault("errors", {})[pid] = f"Could not write to the Sheet, nothing changed: {e}"
@@ -382,9 +387,10 @@ def do_skip(card, kind, key):
         sid = outreach.signal_id(card.get("signal"))
         already = {s["person_id"] for s in d["skips"]
                    if outreach.active_skip([s], sid, date.today())}
-        targets = [x for x in d["people"] if x["account_id"] == p["account_id"]
-                   and (str(x["outreach_status"]).strip() or "not_contacted") == "not_contacted"
-                   and str(x["person_id"]) not in already]
+        targets = [p] + [x for x in d["people"] if x["account_id"] == p["account_id"]
+                         and x is not p
+                         and (str(x["outreach_status"]).strip() or "not_contacted")
+                         == "not_contacted" and str(x["person_id"]) not in already]
     rows = outreach.skip_rows(targets, kind, reason, detail, until, card.get("signal"))
     try:
         writer().add_skips(rows)
@@ -395,11 +401,30 @@ def do_skip(card, kind, key):
                                                  if "Skips" in str(e) else ""))
         return
     d["skips"].extend(rows)
+    track_people(targets)
     for x in targets:
         x["notes"] = (str(x.get("notes") or "") + " | " if x.get("notes") else "") + \
             outreach.skip_note(next(r for r in rows if r["person_id"] == str(x["person_id"])))
         ss.setdefault("done", {})[str(x["person_id"])] = (
             f"snoozed until {until.isoformat()}" if until else "skipped for this signal")
+
+
+def track_people(people):
+    """Refresh the People tracking columns (skip_status, skip_reason...) for these
+    people in one request. A failure here is shown but does not undo the skip: the
+    Skips tab already has it, and Reload from Sheet re-syncs the columns."""
+    d = data()
+    updates = {}
+    for x in people:
+        track = outreach.tracking_for(x, d["touches"], d["skips"], d["signals"])
+        x.update(track)
+        updates[str(x["person_id"])] = track
+    try:
+        writer().update_people(updates)
+    except Exception as e:
+        st.session_state.setdefault("errors", {})[str(people[0]["person_id"])] = (
+            f"Saved, but the People tracking columns were not updated ({e}). "
+            "Reload from Sheet fixes them.")
 
 
 def restore(card):
@@ -414,6 +439,7 @@ def restore(card):
         ss.setdefault("errors", {})[str(p["person_id"])] = f"Could not restore: {e}"
         return
     s["undone_at"] = now
+    track_people([p])
     ss.setdefault("done", {})[str(p["person_id"])] = "restored to To invite"
 
 
@@ -471,9 +497,13 @@ def waiting_card(card):
             invited = outreach.parse_day(p["invite_date"])
             st.caption(f"Invited {nice_date(invited) + ' (' + days_away(invited) + ')' if invited else '(date unknown)'}: "
                        "waiting to accept")
-            c1, c2 = st.columns(2)
+            c1, c2, c3, c4 = st.columns(4)
             c1.button("Accepted", key=key, type="primary", on_click=do, args=(p, "accepted"))
-            c2.button("Do not contact", key=f"dnc_{key}", on_click=do,
+            with c2.popover("Skip"):
+                skip_form(card, "skip", key)
+            with c3.popover("Snooze"):
+                skip_form(card, "snooze", key)
+            c4.button("Do not contact", key=f"dnc_{key}", on_click=do,
                       args=(p, "do_not_contact"))
         show_history(card)
 
@@ -531,6 +561,10 @@ with st.sidebar:
                f"after T2; max {config.MAX_PEOPLE_PER_FIRM} people per firm.")
     st.caption(f"Today: {date.today().isoformat()}")
     if st.button("Reload from Sheet"):
+        # Also re-syncs the People tracking columns (e.g. a snooze that has ended or
+        # a new signal from the Monday monitor changes them without any click).
+        with st.spinner("Syncing the People tab..."):
+            outreach.sync_people(log=lambda *_: None)
         data.clear()
         writer.clear()
         st.rerun()
@@ -547,11 +581,40 @@ def go(page_key):
     st.session_state["page"] = page_key
 
 
+ICONS = {"t1": ":material/send:", "t2": ":material/reply:", "t3": ":material/reply_all:",
+         "replied": ":material/forum:", "invite": ":material/person_add:",
+         "waiting": ":material/hourglass_top:", "skipped": ":material/snooze:",
+         "finished": ":material/task_alt:", "search": ":material/search:"}
+# Pages with something to do today get a red dot when they are not empty.
+ACTION_PAGES = {"t1", "t2", "t3", "replied"}
+
+
+def counts(k):
+    """'12 people · 4 firms' for a page."""
+    cards = q.get(k, [])
+    firms = len({c["person"]["account_id"] for c in cards})
+    return (f"{len(cards)} {'person' if len(cards) == 1 else 'people'} · "
+            f"{firms} {'firm' if firms == 1 else 'firms'}")
+
+
 page = st.session_state.setdefault("page", "t1")
-for col, (k, name) in zip(st.columns(len(PAGES)), PAGES.items()):
-    col.button(name + (f" ({len(q[k])})" if k in q else ""), key=f"nav_{k}",
-               on_click=go, args=(k,), use_container_width=True,
-               type="primary" if k == page else "secondary")
+groups = [("Messages to send", ["t1", "t2", "t3", "replied"]),
+          ("Pipeline", ["invite", "waiting", "skipped"]),
+          ("Other", ["finished", "search"])]
+cols = st.columns([4, 3, 2], gap="medium")
+for col, (title, keys) in zip(cols, groups):
+    with col:
+        st.caption(title.upper())
+        for c, k in zip(st.columns(len(keys)), keys):
+            with c.container(border=True):
+                st.button(PAGES[k], key=f"nav_{k}", icon=ICONS[k], on_click=go, args=(k,),
+                          use_container_width=True,
+                          type="primary" if k == page else "tertiary")
+                if k == "search":
+                    st.caption("any person or firm")
+                else:
+                    dot = ":red[●] " if k in ACTION_PAGES and q.get(k) else ""
+                    st.caption(dot + counts(k))
 st.divider()
 
 if page in ("t1", "t2", "t3"):
@@ -583,7 +646,8 @@ elif page == "waiting":
         st.info("Nobody yet.")
     by_firm(pending, waiting_card)
 elif page == "skipped":
-    st.caption("Skipped or snoozed from To invite. They come back by themselves when "
+    st.caption("Skipped or snoozed from To invite or Waiting to accept. They come back "
+               "by themselves (to the list they left) when "
                "their firm has a new signal, or a snooze reaches its date. "
                "Do not contact is a separate, permanent flag (under Finished).")
     if not q["skipped"]:

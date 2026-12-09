@@ -88,7 +88,14 @@ trigger_summary
 **People** (one row per prospect)
 person_id, account_id, firm_name, full_name, first_name, title, role_bucket, linkedin_url,
 linkedin_url_source, outreach_status, invite_date, accepted_date, recent_post_summary,
-name_drop_firms, t1_draft, t1_approved, owner, notes
+name_drop_firms, t1_draft, t1_approved, owner, notes, last_touch, last_touch_date,
+last_outcome, next_step, next_step_due, skip_status, skip_reason, skip_until,
+t1_sent_date, t2_sent_date, t3_sent_date
+* The columns from last_touch on are outreach tracking (added 9 Dec 2026 at the END so
+  no column moved): written by the outreach app on every click and recomputed from
+  Touches and Skips by `python outreach.py --sync-people` (also run by the app's
+  Reload from Sheet button). next_step: invite, wait to accept, send T1 / T2 / T3,
+  reply, none. Never edit them by hand: the next sync overwrites them.
 * Never delete or overwrite People rows. people.py only appends new people and adds to
   notes: "confirmed on website (date)" or "not found on website (date; pages read)" for
   people from older imports. Rows it writes end their notes with "(from <page>)".
@@ -108,7 +115,8 @@ name_drop_firms, t1_draft, t1_approved, owner, notes
 touch_id, date, person_id, account_id, channel, touch_type, message_text, opener_type,
 name_drop_used, outcome, sent_by
 
-**Skips** (one row per skip or snooze from the outreach app's To invite list; rows are
+**Skips** (one row per skip or snooze from the outreach app's To invite or Waiting
+to accept list; rows are
 never deleted)
 skip_id, person_id, account_id, firm_name, full_name, signal_id, kind, reason,
 reason_detail, snooze_until, skipped_by, skipped_at, undone_at, undone_by

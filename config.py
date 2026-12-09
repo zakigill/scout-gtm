@@ -115,11 +115,19 @@ LINKEDIN_POSTS_HEADER = ["person_id", "linkedin_url", "fetched_at", "posts_raw"]
 # ends on its date. A new signal ends either, so the person comes back.
 SKIP_REASONS = ["Recently closed fund", "Wrong fit (stage / sector / geography)",
                 "Already in conversation via someone else", "Has already ignored me on LinkedIn",
+                "Has not accepted my LinkedIn request",
                 "Weak signal", "Other"]
 SNOOZE_MONTHS = [3, 6, 12, 18]
 SNOOZE_DEFAULT_MONTHS = 6
 SNOOZE_MONTHS_BY_REASON = {"Recently closed fund": 18}
 SKIP_WHOLE_FIRM_BY_DEFAULT = {"Recently closed fund"}   # "apply to everyone at this firm"
+# Outreach progress kept on each People row (added at the END of the tab, so no
+# existing column moves; the outreach app and `python outreach.py --sync-people`
+# fill them from Touches and Skips).
+PEOPLE_TRACKING_COLUMNS = ["last_touch", "last_touch_date", "last_outcome", "next_step",
+                           "next_step_due", "skip_status", "skip_reason", "skip_until",
+                           "t1_sent_date", "t2_sent_date", "t3_sent_date"]
+NEXT_STEPS = ["invite", "wait to accept", "send T1", "send T2", "send T3", "reply", "none"]
 SKIPS_TAB = "Skips"
 SKIPS_HEADER = ["skip_id", "person_id", "account_id", "firm_name", "full_name", "signal_id",
                 "kind", "reason", "reason_detail", "snooze_until", "skipped_by", "skipped_at",

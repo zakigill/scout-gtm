@@ -140,6 +140,62 @@ def t3_due_seven_working_days_after_t2():
     assert outreach.stage(p, touches, date(2026, 12, 25)) == ("t3", date(2026, 12, 25))
 
 
+@check
+def tracking_after_t1_shows_t2_due():
+    p = person("p1", status="t1_sent")
+    t1 = [{"person_id": "p1", "touch_type": "t1", "date": "2026-12-09", "outcome": ""}]
+    tr = outreach.tracking(p, t1, [], "sg_a", TODAY)
+    assert tr["last_touch"] == "t1" and tr["t1_sent_date"] == "2026-12-09"
+    assert tr["next_step"] == "send T2" and tr["next_step_due"] == "2026-12-16", tr
+    assert tr["skip_status"] == ""
+
+
+@check
+def tracking_invited_waits_to_accept():
+    p = person("p1", status="invited")
+    inv = [{"person_id": "p1", "touch_type": "invite", "date": "2026-12-08", "outcome": ""}]
+    tr = outreach.tracking(p, inv, [], "sg_a", TODAY)
+    assert tr["next_step"] == "wait to accept" and tr["next_step_due"] == "", tr
+
+
+@check
+def tracking_skip_snooze_restore_and_new_signal():
+    p = person("p1")
+    s = skip("p1", "sg_a")
+    s.update(reason="Weak signal", reason_detail="")
+    assert outreach.tracking(p, [], [s], "sg_a", TODAY)["skip_status"] == "skipped"
+    z = skip("p1", "sg_a", kind="snooze", until="2027-06-09")
+    z.update(reason_detail="")
+    tr = outreach.tracking(p, [], [z], "sg_a", TODAY)
+    assert tr["skip_status"] == "snoozed" and tr["skip_until"] == "2027-06-09", tr
+    assert outreach.tracking(p, [], [z], "sg_b", TODAY)["skip_status"] == "", "new signal"
+    done = dict(s, undone_at="2026-12-09T12:00:00")
+    assert outreach.tracking(p, [], [done], "sg_a", TODAY)["skip_status"] == "", "restored"
+    assert outreach.tracking(p, [], [s], "sg_a", TODAY)["next_step"] == "invite"
+
+
+@check
+def tracking_reply_outcome():
+    p = person("p1", status="replied")
+    hist = [{"person_id": "p1", "touch_type": "t1", "date": "2026-12-09", "outcome": ""},
+            {"person_id": "p1", "touch_type": "reply_in", "date": "2026-12-10",
+             "outcome": "positive"}]
+    tr = outreach.tracking(p, hist, [], "sg_a", TODAY)
+    assert tr["last_outcome"] == "positive" and tr["next_step"] == "reply", tr
+
+
+@check
+def invited_not_accepted_can_be_skipped():
+    p = person("p1", status="invited")
+    inv = [{"person_id": "p1", "touch_type": "invite", "date": "2026-12-01", "outcome": ""}]
+    sigs = [signal("sg_a", "2026-12-01")]
+    q = run([p], sigs, [skip("p1", "sg_a")], touches=inv)
+    assert "p1" in skipped_ids(q) and not q["waiting"], "skipped from Waiting to accept"
+    assert p["outreach_status"] == "invited", "status unchanged"
+    q = run([p], sigs, [skip("p1", "sg_a", undone="2026-12-09T12:00:00")], touches=inv)
+    assert [c["person"]["person_id"] for c in q["waiting"]] == ["p1"], "restore -> Waiting"
+
+
 if __name__ == "__main__":
     failed = 0
     for fn in CHECKS:
