@@ -78,6 +78,11 @@ def _day(text):
         return None
 
 
+def parse_day(text):
+    """ISO date text -> date, or None (for the app)."""
+    return _day(text)
+
+
 def history(touches):
     """person_id -> that person's touches, oldest first."""
     by_person = {}

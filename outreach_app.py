@@ -304,6 +304,24 @@ def invite_card(card):
         url_box(p, key)
 
 
+def nice_date(day):
+    return day.strftime("%a %-d %b")
+
+
+def days_away(day):
+    n = (day - date.today()).days
+    if n == 0:
+        return "today"
+    if n > 0:
+        return f"in {n} day{'s' if n != 1 else ''}"
+    return f"{-n} day{'s' if n != -1 else ''} ago"
+
+
+def next_touch(card):
+    """T2 after a T1, T3 after a T2 (the only follow-ups that are scheduled)."""
+    return "T3" if any(t["touch_type"] == "t2" for t in card["touches"]) else "T2"
+
+
 @st.fragment
 def waiting_card(card):
     p = card["person"]
@@ -313,10 +331,13 @@ def waiting_card(card):
     with st.container(border=True):
         header(card)
         if card["due"]:
-            st.caption(f"Next message due {card['due'].isoformat()}")
+            st.markdown(f"**Next: {next_touch(card)} on {nice_date(card['due'])}** "
+                        f"({days_away(card['due'])})")
             reply_buttons(card, key)
         else:
-            st.caption(f"Invited {p['invite_date'] or '(date unknown)'}: waiting to accept")
+            invited = outreach.parse_day(p["invite_date"])
+            st.caption(f"Invited {nice_date(invited) + ' (' + days_away(invited) + ')' if invited else '(date unknown)'}: "
+                       "waiting to accept")
             c1, c2 = st.columns(2)
             c1.button("Accepted", key=key, type="primary", on_click=do, args=(p, "accepted"))
             c2.button("Do not contact", key=f"dnc_{key}", on_click=do,
@@ -408,7 +429,21 @@ elif page == "invite":
                "Send the invite on LinkedIn, then click Invited.")
     by_firm(q["invite"], invite_card)
 elif page == "waiting":
-    by_firm(q["waiting"], waiting_card)
+    # Two kinds of waiting: messaged and a follow-up is booked for a date (soonest
+    # first), or invited and not yet accepted (oldest invite first).
+    scheduled = sorted((c for c in q["waiting"] if c["due"]), key=lambda c: c["due"])
+    pending = sorted((c for c in q["waiting"] if not c["due"]),
+                     key=lambda c: str(c["person"]["invite_date"] or "9999"))
+    st.subheader(f"Follow-up scheduled ({len(scheduled)})")
+    st.caption("Messaged, no reply yet. Each moves to T2 due / T3 due on its date.")
+    if not scheduled:
+        st.info("Nobody yet.")
+    by_firm(scheduled, waiting_card)
+    st.subheader(f"Waiting to accept ({len(pending)})")
+    st.caption("Invited. Click Accepted when they accept, and they move to Send T1.")
+    if not pending:
+        st.info("Nobody yet.")
+    by_firm(pending, waiting_card)
 elif page == "finished":
     for card in q["finished"]:
         p = card["person"]
