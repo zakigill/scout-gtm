@@ -91,7 +91,7 @@ T3_AFTER_DAYS = 7   # T3 is due 7 days after T2; after T3 the sequence stops
 
 # Invite queue: at most this many people per firm in the sequence at once, and a
 # weekly cap shown in the app (LinkedIn restricts accounts that invite too fast).
-MAX_PEOPLE_PER_FIRM = 3
+MAX_PEOPLE_PER_FIRM = 5
 INVITES_PER_WEEK = 100
 INVITE_QUEUE_FIRMS = 10  # how many firms the invite tab shows at once (all their people)
 OUTREACH_SENT_BY = "Zaki"

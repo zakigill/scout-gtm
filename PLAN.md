@@ -418,7 +418,7 @@ Manual for now (decided 8 Dec 2026): Zaki sends invites and messages himself on 
 no HeyReach yet.
 * [x] Outreach interface (8 Dec 2026): local Streamlit app, `streamlit run outreach_app.py`
       (logic in outreach.py). Queues: Send T1, T2 due (5 days after T1), T3 due (7 days
-      after T2), Replied, To invite (signal priority, then Tier A, then B; max 3 per firm;
+      after T2), Replied, To invite (signal priority, then Tier A, then B; max 5 per firm (was 3, raised 9 Dec);
       IR first), Waiting, Finished, Search. Each button appends a Touches row and sets
       outreach_status / invite_date / accepted_date. Free to run (no AI calls).
 * [x] Always on (8 Dec 2026): starts at login via ~/Library/LaunchAgents/
