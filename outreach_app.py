@@ -10,7 +10,9 @@ from datetime import date
 
 import streamlit as st
 
+import clay_posts
 import config
+import drafts
 import outreach
 
 st.set_page_config(page_title="Scout outreach", layout="wide")
@@ -23,7 +25,16 @@ st.set_page_config(page_title="Scout outreach", layout="wide")
 @st.cache_resource(show_spinner="Reading the Google Sheet...")
 def data():
     people, accounts, touches, signals = outreach.load()
-    return {"people": people, "accounts": accounts, "touches": touches, "signals": signals}
+    return {"people": people, "accounts": accounts, "touches": touches, "signals": signals,
+            "posts": clay_posts.all_posts()}
+
+
+@st.cache_resource(show_spinner="Loading customer profiles for name-drops...")
+def name_drop_profiles():
+    """Current customers (Exclusions tab) with their cached public profiles. Only a
+    customer added since the last build costs anything (~3 cents)."""
+    profiles, _ = drafts.customer_profiles(log=lambda *_: None)
+    return profiles
 
 
 @st.cache_resource(show_spinner=False)
@@ -58,12 +69,100 @@ def do(person, action, message_key=None, outcome_key=None):
     # The card shows a one-line "logged"; the person moves to their new queue next
     # time the page is drawn in full (switching page or reloading).
     ss.setdefault("done", {})[pid] = action.replace("_", " ")
+    if action == "accepted":
+        # Posts are pulled from Clay only once someone has accepted (Clay credits are
+        # spent on people we are about to message), so they are ready for the T1.
+        if clay_posts.configured() and str(person.get("linkedin_url", "")).strip():
+            fetch_posts(person)
+        else:
+            note(person, "Posts not requested: Clay posts not set up yet "
+                         "(docs/clay-posts.md) or no LinkedIn URL.")
+
+
+def note(person, text):
+    st.session_state.setdefault("notes", {})[str(person["person_id"])] = text
+
+
+def fetch_posts(person):
+    """Callback: ask Clay for this person's recent posts (spends Clay credits once)."""
+    try:
+        clay_posts.request(person)
+    except Exception as e:
+        st.session_state.setdefault("errors", {})[str(person["person_id"])] = str(e)
+        return
+    note(person, "Asked Clay for posts. They usually arrive within a minute or two: "
+                 "click Check for new posts.")
+
+
+def check_posts(person):
+    """Callback: re-read the LinkedIn Posts tab for this person (free)."""
+    posts = clay_posts.latest(person["person_id"])
+    if posts is None:
+        note(person, "No posts from Clay yet.")
+        return
+    data()["posts"][str(person["person_id"])] = posts
+    note(person, f"{len(posts)} posts loaded from Clay.")
+
+
+def suggest_t1(card, msg_key):
+    """Callback: one Sonnet call drafts the T1 into the message box, and the draft is
+    saved to People.t1_draft so it survives a reload."""
+    p = card["person"]
+    pid = str(p["person_id"])
+    posts = data()["posts"].get(pid) or []
+    try:
+        result, cost = drafts.draft_t1(p, card["account"], card.get("signal"), posts,
+                                       name_drop_profiles())
+        writer().write(pid, None, {"t1_draft": result["message"]})
+    except Exception as e:
+        st.session_state.setdefault("errors", {})[pid] = f"Could not draft T1: {e}"
+        return
+    p["t1_draft"] = result["message"]
+    st.session_state[msg_key] = result["message"]
+    st.session_state.setdefault("t1_info", {})[pid] = dict(result, cost=cost)
+
+
+def t1_tools(card, key, msg_key):
+    """Posts (fetched from Clay on request) and the Suggest T1 button."""
+    p = card["person"]
+    pid = str(p["person_id"])
+    posts = data()["posts"].get(pid)
+    label = (f"LinkedIn posts ({len(posts)})" if posts is not None
+             else "LinkedIn posts (not fetched)")
+    with st.expander(label, expanded=bool(posts)):
+        for post in (posts or [])[:10]:
+            kind = "repost" if post["is_repost"] else "own post"
+            st.markdown(f"**{post['date'] or 'date unknown'}** · {kind}"
+                        + (f" · [link]({post['url']})" if post["url"] else ""))
+            st.caption(post["text"][:500])
+        c1, c2 = st.columns(2)
+        # Posts are requested automatically on "Accepted"; this is a manual retry.
+        c1.button("Fetch posts again", key=f"fetch_{key}", on_click=fetch_posts,
+                  args=(p,), disabled=not clay_posts.configured(),
+                  help=None if clay_posts.configured()
+                  else "Set up the Clay table first (docs/clay-posts.md)")
+        c2.button("Check for new posts", key=f"check_{key}", on_click=check_posts, args=(p,))
+    st.button("Suggest T1 (Sonnet, ~2 cents)", key=f"suggest_{key}", on_click=suggest_t1,
+              args=(card, msg_key))
+    info = st.session_state.setdefault("t1_info", {}).get(pid)
+    if info:
+        st.caption(f"Hook: {info['hook_source']} · Name-drops: "
+                   f"{', '.join(info['name_drops']) or 'none'} ({info['name_drop_why']}) · "
+                   f"cost ${info['cost']:.3f}")
+        for w in info["warnings"]:
+            st.warning(w)
+        with st.expander("Other first lines"):
+            for o in info["openers"]:
+                st.markdown(f"• {o['text']}  \n:gray[{o['why']}]")
 
 
 def show_error(person):
     msg = st.session_state.setdefault("errors", {}).pop(str(person["person_id"]), None)
     if msg:
         st.error(msg)
+    info = st.session_state.setdefault("notes", {}).pop(str(person["person_id"]), None)
+    if info:
+        st.info(info)
 
 
 def done_line(person):
@@ -161,9 +260,15 @@ def message_card(card, queue):
         header(card)
         if card["due"]:
             st.caption(f"Due since {card['due'].isoformat()}")
-        draft = str(p["t1_draft"]) if queue == "t1" else ""
+        msg_key = f"msg_{key}"
+        if msg_key not in st.session_state:
+            # T1: the saved draft (if any); T2 / T3: Zaki's fixed wording.
+            st.session_state[msg_key] = {"t1": str(p["t1_draft"] or ""), "t2": drafts.t2(p),
+                                         "t3": drafts.t3(p)}[queue]
+        if queue == "t1":
+            t1_tools(card, key, msg_key)
         st.text_area("Message (what you actually sent is saved in Touches)",
-                            value=draft, key=f"msg_{key}", height=160)
+                     key=msg_key, height=160)
         st.button(f"Sent {queue.upper()}", key=f"sent_{key}", type="primary", on_click=do,
                   args=(p, f"sent_{queue}"), kwargs={"message_key": f"msg_{key}"})
         reply_buttons(card, key)

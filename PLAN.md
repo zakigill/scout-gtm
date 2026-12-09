@@ -424,9 +424,16 @@ no HeyReach yet.
 * [x] Always on (8 Dec 2026): starts at login via ~/Library/LaunchAgents/
       com.scout.outreach-app.plist, bookmark http://localhost:8501.
 * [ ] Zaki to use it for a week and say what to change (undo button? snooze? T2/T3 drafts?).
-* [ ] On connection accepted: fetch recent posts (Apify), draft T1 with Sonnet following the
-      T1 structure and "Never" rules in docs/scout-context.md section 8; name-drops picked
-      with the scout-customer-name-drop skill from live customers. Write to t1_draft.
+* [x] Message suggestions (9 Dec 2026): T2 / T3 boxes prefilled with Zaki's wording
+      (config.T2_TEMPLATE / T3_TEMPLATE); "Suggest T1" on each T1 card = one Sonnet
+      call (~2.6 cents) using docs/scout-context.md (rules + Zaki's real T1s), the
+      firm's latest signal, fetched posts and 2 to 3 name-drops matched on profile
+      (no Scout connection checks). Draft saved to People.t1_draft. Customer profiles
+      built once from public sources ($1.30), refreshed only for new customers.
+* [ ] Clay posts: build the Clay table (docs/clay-posts.md), add CLAY_POSTS_WEBHOOK_URL
+      to .env, create the LinkedIn Posts tab (Zaki to approve), test one person.
+* [ ] Exclusions refresh task: also fill website_domain for customers (most are blank;
+      drafts.py falls back to data/customer_websites.json from Scout).
 * [ ] Zaki ticks t1_approved before a draft is sent.
 * [ ] Every invite and message is logged in Touches.
 * [ ] Later: decide on HeyReach (see Backlog "HeyReach integration").

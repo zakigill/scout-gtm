@@ -277,6 +277,15 @@ Not relevant to this project: `06 Images`, `04 LP Analysis Reports`, PitchBook P
   ~/Library/LaunchAgents/com.scout.outreach-app.plist (log:
   ~/Library/Logs/scout-outreach-app.log). After code changes, refresh the page; to
   restart it: launchctl kickstart -k gui/$(id -u)/com.scout.outreach-app
+  `drafts.py`: message suggestions (T2 / T3 fixed wording in config; T1 = one Sonnet
+  call per click, rules from docs/scout-context.md, 2 to 3 name-drops picked by profile
+  from the customers on the Exclusions tab; customer profiles cached in
+  data/customer_profiles.json). `clay_posts.py`: "Fetch posts" sends one person to a
+  Clay table webhook (CLAY_POSTS_WEBHOOK_URL), automatically when Zaki clicks
+  "Accepted" (never before someone accepts; the T1 card's button is a retry); Clay adds their posts to the
+  LinkedIn Posts tab (docs/clay-posts.md).
+  `enrich.py`: fills blank Accounts.website_domain (Sonnet + web search, then a page
+  check; never overwrites); monitor.py runs it for new and signal-priority firms.
 * `sources/`: one module per signal source, each with fetch(since) -> items.
   Source -> source_type: companies_house.py -> companies_house; rss.py and
   realdeals.py -> news_rss; google_alerts.py -> google_alert; sec_form_d.py ->

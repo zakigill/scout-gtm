@@ -96,6 +96,19 @@ INVITES_PER_WEEK = 100
 INVITE_QUEUE_FIRMS = 10  # how many firms the invite tab shows at once (all their people)
 OUTREACH_SENT_BY = "Zaki"
 
+# Fixed follow-ups (Zaki's wording, docs/scout-context.md section 8). {first_name} is
+# filled in by drafts.py. T1 is drafted per person by Sonnet (drafts.py).
+T2_TEMPLATE = ("Hi {first_name}, if there's a GP or LP you're keen to build a relationship "
+               "with, send me the name. I'll run it through Scout and show you your warmest "
+               "route in (takes me 5 mins).")
+T3_TEMPLATE = "Understand you're busy, here's a 2-pager on us."
+# Customers that must never be name-dropped even while on the board (not a customer
+# list: the live list comes from the Exclusions tab).
+NEVER_NAME_DROP = ["Extantia"]
+# Clay writes fetched LinkedIn posts here (docs/clay-posts.md).
+LINKEDIN_POSTS_TAB = "LinkedIn Posts"
+LINKEDIN_POSTS_HEADER = ["person_id", "linkedin_url", "fetched_at", "posts_raw"]
+
 # Who to invite first at a firm (lower = earlier). IR feels the fundraising pain most.
 ROLE_ORDER = {"fundraising_ir": 0, "partner_budget_holder": 1, "junior_daily_user": 2,
               "other": 3, "": 4}

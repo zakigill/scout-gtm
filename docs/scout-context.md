@@ -39,7 +39,7 @@ Never hardcode the customer list: it changes as deals close. Every time:
 * For matching a prospect to customers, use the `scout-customer-name-drop` skill rather than reasoning from scratch.
 * Never cite: Extantia (did not pay), any card in Churned.
 * Customer facts (fund number, vintage, stage, sector) come from public sources and are checked each time. Unknown means TBC, never a guess.
-* Illuminate Financial, ETF Partners, Northzone and Unruly Capital are Francesca's relationships: check with her before naming them or offering a reference call.
+* Illuminate Financial, ETF Partners, Northzone and Unruly Capital are Francesca's relationships. They may be name-dropped in outreach (Zaki, 9 Dec 2026); check with Francesca before offering a reference call.
 
 ## 5. Value propositions and proof points
 
@@ -78,8 +78,23 @@ Never hardcode the customer list: it changes as deals close. Every time:
 * T1 (first LinkedIn message):
   * P1: hyper-personalised hook, best rung available: (1) recent or upcoming raise/calendar fact (close, anchor LP, event); (2) quote a line from their own post; (3) firm or portfolio news; (4) a natural fundraising question. Hooks older than about 3 months only if significant.
   * P2: "We're a team of ex-VCs and AI engineers who've built a network intelligence platform for VCs raising capital, used by [2 to 3 peers]."
-  * P3: "I thought I could show you your warmest paths to an LP currently on your radar?"
-* Name-drops: 2 to 3 live customers picked with the `scout-customer-name-drop` skill (see section 4).
+  * P3: "I thought I could show you your warmest paths to an LP currently on your radar?" Variants Zaki uses: "I thought I could show you the warmest paths from your network into the LPs on your radar at some point?"; "I've prepared some LPs that should be on your radar, and we can look at who in your team has the warmest paths into them. Do you have 30 mins to see this?"
+  * Only the first line changes much from person to person: it must be specific to them and must not read as AI-written. P2 and P3 stay close to the wording above.
+  * Zaki's real T1s (8 Dec 2026):
+    * "Morning Louis, shame I didn't catch you at IPEM. How was it this year?
+      I wanted to get on your radar as we're a team of ex-VCs and AI engineers who've built a network intelligence platform for VCs raising capital, already used by Northzone, HCVC and others.
+      I thought I could show you the warmest paths from your network into the LPs on your radar at some point?"
+    * "Hi Alessandro, congrats on the first close and securing Lazio Innova.
+      For context, Scout is a network intelligence tool built for emerging VCs that are fundraising. It layers your personal or fund-specific network over a database of LPs, GPs, and portcos.
+      I've prepared some LPs that should be on your radar, and we can look at who in your team has the warmest paths into them. Do you have 30 mins to see this?"
+    * "Hey Juan, I was exploring Adara's portfolio companies on the new website, looks great!
+      For context, we've built a network intelligence tool for VCs, recently partnering with HCVC, Northzone, and others, which layers your team's collective network over a database of LPs, GPs and portcos.
+      Do you have 30 mins next week? I can show you how to map Adara's warmest path into a specific LP or co-investor."
+    * "Hi Sointu, I just read your post on VC being an attention game. While building Scout we've come to see that a warm intro from a mutual connection is what gets you in a room with an LP faster than any post."
+  * Fund events as hooks: a fund launch, a first or second close, or a new fund vehicle (from the Signals tab). Never congratulate a final close as if the raise is still on.
+* T2 (follow-up, fixed): "Hi {first name}, if there's a GP or LP you're keen to build a relationship with, send me the name. I'll run it through Scout and show you your warmest route in (takes me 5 mins)."
+* T3 (last follow-up, fixed): "Understand you're busy, here's a 2-pager on us." (attach the 2-pager PDF).
+* Name-drops: 2 to 3 live customers matched on profile (stage, fund maturity, geography, sector; section 4 and the matching principles in the `scout-customer-name-drop` skill). No connection checks for routine T1s (decided 9 Dec 2026).
 * Never: assume a fund is raising; claim Zaki attended or met anyone; invent use cases or stats (no EIF/KfW "60%", no "50% of LP info isn't public"); mention Socious or Extantia; use deaths, politics, legal trouble or failures as hooks.
 
 ## 9. Team

@@ -173,10 +173,11 @@ def queues(people, accounts, touches, signals, today=None):
         account = accounts.get(_s(p["account_id"]), {})
         hist = by_person.get(pid, [])
         queue, due = stage(p, hist, today)
-        source, source_url = source_line(account, latest.get(_s(p["account_id"])))
+        signal = latest.get(_s(p["account_id"]))
+        source, source_url = source_line(account, signal)
         card = {"person": p, "account": account, "touches": hist, "due": due,
                 "reason": firm_reason(account) if account else "",
-                "source": source, "source_url": source_url}
+                "source": source, "source_url": source_url, "signal": signal}
         if queue != "invite":
             in_sequence[p["account_id"]] = in_sequence.get(p["account_id"], 0) + 1
             out[queue].append(card)
