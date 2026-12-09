@@ -430,6 +430,9 @@ no HeyReach yet.
       firm's latest signal, fetched posts and 2 to 3 name-drops matched on profile
       (no Scout connection checks). Draft saved to People.t1_draft. Customer profiles
       built once from public sources ($1.30), refreshed only for new customers.
+* [x] Paragraphs 2 and 3 reused per firm (9 Dec 2026): a colleague's sent T1 (else their
+      draft) at the same firm prefills the box for free; Sonnet then writes only the
+      first line (~1 cent instead of ~2.6).
 * [ ] Clay posts: build the Clay table (docs/clay-posts.md), add CLAY_POSTS_WEBHOOK_URL
       to .env, create the LinkedIn Posts tab (Zaki to approve), test one person.
 * [ ] Exclusions refresh task: also fill website_domain for customers (most are blank;

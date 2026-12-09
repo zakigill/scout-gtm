@@ -237,8 +237,54 @@ def _facts(person, account, signal, posts, profiles, today):
     return "\n".join(lines)
 
 
-def draft_t1(person, account, signal, posts, profiles):
-    """One Sonnet call. Returns (result dict, cost)."""
+def paragraphs(text):
+    """Split a message into paragraphs: blank lines first, single line breaks if the
+    message has no blank lines (Zaki's sent T1s use either)."""
+    text = str(text or "").strip()
+    parts = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    if len(parts) < 2:
+        parts = [p.strip() for p in text.split("\n") if p.strip()]
+    return parts
+
+
+def firm_rest(person, people, touches):
+    """Paragraphs 2 and 3 already written for this person's firm, so Sonnet picks the
+    name-drops once per firm and colleagues reuse them for free.
+    Returns (text, where it came from) or ("", ""). A colleague's SENT T1 (Touches)
+    wins over a draft, so Zaki's own edits are what gets reused."""
+    pid, aid = _s(person.get("person_id")), _s(person.get("account_id"))
+    names = {_s(p.get("person_id")): _s(p.get("full_name")) for p in people}
+    sent = sorted((t for t in touches if t.get("touch_type") == "t1"
+                   and _s(t.get("account_id")) == aid and _s(t.get("person_id")) != pid
+                   and _s(t.get("message_text"))), key=lambda t: _s(t.get("date")), reverse=True)
+    candidates = [(t["message_text"], f"{names.get(_s(t['person_id']), 'a colleague')}'s "
+                   f"sent T1 ({_s(t.get('date'))[:10]})") for t in sent]
+    candidates += [(p["t1_draft"], f"{_s(p.get('full_name'))}'s drafted T1") for p in people
+                   if _s(p.get("account_id")) == aid and _s(p.get("person_id")) != pid
+                   and _s(p.get("t1_draft"))]
+    for text, source in candidates:
+        parts = paragraphs(text)
+        if len(parts) >= 2:
+            return "\n\n".join(parts[1:]), source
+    return "", ""
+
+
+FIRST_LINE_TASK = """Paragraphs 2 and 3 of this T1 are already fixed for this firm (given
+below, reused from a colleague's message). Write ONLY paragraph 1: "Hi {first name},"
+plus the personal hook, so it flows into the fixed paragraphs. Put it in message.
+openers: 2 or 3 alternative first paragraphs. Return name_drops as [] and
+name_drop_why as "". Zaki has already approved the fixed paragraphs: do not comment
+on them or their name-drops in warnings; warnings are about paragraph 1 only."""
+
+
+def draft_t1(person, account, signal, posts, profiles, rest=""):
+    """One Sonnet call. With rest (paragraphs 2 and 3 reused from a colleague at the
+    same firm) Sonnet writes only paragraph 1, which is shorter and cheaper.
+    Returns (result dict, cost); result["message"] is always the whole T1."""
+    facts = _facts(person, account, signal, posts, {} if rest else profiles,
+                   date.today().isoformat())
+    if rest:
+        facts += "\n\nFixed paragraphs 2 and 3 for this firm:\n" + rest
     response = anthropic.Anthropic().messages.create(
         model=config.MODEL_DRAFT,
         max_tokens=4000,
@@ -246,16 +292,19 @@ def draft_t1(person, account, signal, posts, profiles):
         # people in a row costs a tenth for that part.
         system=[{"type": "text", "text": "# Scout context\n\n" + _context(),
                  "cache_control": {"type": "ephemeral"}},
-                {"type": "text", "text": T1_TASK}],
+                {"type": "text", "text": T1_TASK}]
+        + ([{"type": "text", "text": FIRST_LINE_TASK}] if rest else []),
         output_config={"effort": "low",
                        "format": {"type": "json_schema", "schema": T1_SCHEMA}},
-        messages=[{"role": "user", "content": _facts(person, account, signal, posts,
-                                                     profiles, date.today().isoformat())}],
+        messages=[{"role": "user", "content": facts}],
     )
     cost = _cost(response.usage)
     if response.stop_reason == "refusal":
         raise RuntimeError("Claude declined to draft this message")
     result = _json_reply(response)
+    if rest:
+        # Keep only Sonnet's first paragraph, then the firm's fixed paragraphs.
+        result["message"] = paragraphs(result["message"])[0] + "\n\n" + rest
     # House style and guardrails, checked in code rather than trusted.
     result["message"] = result["message"].replace("—", ",").replace("–", ",")
     allowed = {normalise_name(n) for n in profiles}

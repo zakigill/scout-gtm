@@ -110,9 +110,10 @@ def suggest_t1(card, msg_key):
     p = card["person"]
     pid = str(p["person_id"])
     posts = data()["posts"].get(pid) or []
+    rest, _ = drafts.firm_rest(p, data()["people"], data()["touches"])
     try:
         result, cost = drafts.draft_t1(p, card["account"], card.get("signal"), posts,
-                                       name_drop_profiles())
+                                       name_drop_profiles(), rest)
         writer().write(pid, None, {"t1_draft": result["message"]})
     except Exception as e:
         st.session_state.setdefault("errors", {})[pid] = f"Could not draft T1: {e}"
@@ -142,8 +143,12 @@ def t1_tools(card, key, msg_key):
                   help=None if clay_posts.configured()
                   else "Set up the Clay table first (docs/clay-posts.md)")
         c2.button("Check for new posts", key=f"check_{key}", on_click=check_posts, args=(p,))
-    st.button("Suggest T1 (Sonnet, ~2 cents)", key=f"suggest_{key}", on_click=suggest_t1,
-              args=(card, msg_key))
+    rest, source = drafts.firm_rest(p, data()["people"], data()["touches"])
+    if rest:
+        st.caption(f"Paragraphs 2 and 3 reused from {source}: only the first line is new.")
+    st.button("Suggest first line (Sonnet, ~1 cent)" if rest
+              else "Suggest T1 (Sonnet, ~2 cents)", key=f"suggest_{key}",
+              on_click=suggest_t1, args=(card, msg_key))
     info = st.session_state.setdefault("t1_info", {}).get(pid)
     if info:
         st.caption(f"Hook: {info['hook_source']} · Name-drops: "
@@ -263,7 +268,12 @@ def message_card(card, queue):
         msg_key = f"msg_{key}"
         if msg_key not in st.session_state:
             # T1: the saved draft (if any); T2 / T3: Zaki's fixed wording.
-            st.session_state[msg_key] = {"t1": str(p["t1_draft"] or ""), "t2": drafts.t2(p),
+            t1 = str(p["t1_draft"] or "")
+            if queue == "t1" and not t1:
+                # Free: a colleague's paragraphs 2 and 3 at the same firm, if any.
+                rest, _ = drafts.firm_rest(p, data()["people"], data()["touches"])
+                t1 = f"Hi {drafts.first_name(p)},\n\n{rest}" if rest else ""
+            st.session_state[msg_key] = {"t1": t1, "t2": drafts.t2(p),
                                          "t3": drafts.t3(p)}[queue]
         if queue == "t1":
             t1_tools(card, key, msg_key)
