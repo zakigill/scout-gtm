@@ -48,6 +48,13 @@ MAX_PEOPLE = 5
 MAX_PAGES = 3          # team page, about page, IR page
 MAX_TEXT = 40_000      # characters of page text sent to Claude per firm
 MIN_TEXT = 300         # less than this is a page drawn by JavaScript: unreadable
+WIDE_MAX_PAGES = 8     # extra pages read by the wider search (only when the first look fails)
+
+# Addresses tried directly by the wider search: many sites have a team page that the
+# home page menu does not link to (drop-down menus built by JavaScript, footer only).
+COMMON_PATHS = ["team", "our-team", "the-team", "people", "our-people", "about",
+                "about-us", "who-we-are", "partners", "investor-relations",
+                "en/team", "en/people", "en/about", "en/about-us"]
 
 # Link words that point at the team, matched against a whole path segment
 # ("/team", "/en/our-people") or the whole link text ("Team"), so blog posts such as
@@ -223,6 +230,90 @@ def fetch_pages(domain):
     return pages, "", js_team_page
 
 
+def _sitemap_urls(home_url):
+    """Page addresses listed in the site's sitemap (sitemap.xml, or the one named in
+    robots.txt), following one level of sitemap index."""
+    root = f"{urlparse(home_url).scheme}://{urlparse(home_url).netloc}"
+    maps = [root + "/sitemap.xml", root + "/sitemap_index.xml"]
+    robots, _ = _get(root + "/robots.txt")
+    if robots is not None:
+        maps = re.findall(r"(?im)^sitemap:\s*(\S+)", robots.text) + maps
+    urls, seen = [], set()
+    while maps and len(seen) < 6:
+        m = maps.pop(0)
+        if m in seen:
+            continue
+        seen.add(m)
+        r, _ = _get(m)
+        if r is None:
+            continue
+        locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r.text)
+        for loc in locs:
+            # An index lists more sitemaps; only follow the page / team ones.
+            if loc.endswith(".xml"):
+                if re.search(r"page|team|people|about", loc, re.I):
+                    maps.append(loc)
+            else:
+                urls.append(html.unescape(loc).split("?")[0].rstrip("/"))
+    return urls
+
+
+def wider_pages(domain, already_read):
+    """The wider search, plain code only: when the home page links gave no people,
+    look further for pages that list the team. Returns [(url, text)] of readable
+    pages not read before, best first, at most WIDE_MAX_PAGES."""
+    home = None
+    for url in (f"https://{domain}", f"https://www.{domain}", f"http://{domain}"):
+        home, _ = _get(url)
+        if home is not None:
+            break
+    if home is None:
+        return []
+    home_url = home.url.rstrip("/")
+    host = urlparse(home_url).netloc.replace("www.", "")
+    root = f"{urlparse(home_url).scheme}://{urlparse(home_url).netloc}"
+    read = {u.rstrip("/") for u in already_read} | {home_url}
+    scored = {}
+
+    def consider(url, score):
+        url = url.split("#")[0].split("?")[0].rstrip("/")
+        if (url and url not in read and urlparse(url).netloc.replace("www.", "") == host
+                and not SKIP_LINKS.search(url)):
+            scored[url] = max(score, scored.get(url, 0))
+
+    # 1. Common addresses (a 404 just means the site has no such page).
+    for path in COMMON_PATHS:
+        consider(f"{root}/{path}", link_score(f"{root}/{path}", ""))
+    # 2. The sitemap, scored with the same team / about / IR words.
+    for url in _sitemap_urls(home_url):
+        score = link_score(url, "")
+        if score:
+            consider(url, score)
+    # 3. One level deeper: team / about links on the pages already read, which also
+    #    finds sections of a split team ("/people/investment-team", "/people/operations").
+    for url in list(already_read):
+        r, _ = _get(url)
+        if r is not None:
+            for link in team_links(r.url, r.text):
+                consider(link, link_score(link, ""))
+
+    pages = []
+    for url in sorted(scored, key=lambda u: -scored[u]):
+        if len(pages) >= WIDE_MAX_PAGES:
+            break
+        r, _ = _get(url)
+        if r is None or "html" not in r.headers.get("content-type", ""):
+            continue
+        final = r.url.split("?")[0].rstrip("/")
+        if final in read:
+            continue  # e.g. /team redirecting to a page already read
+        read.add(final)
+        text = page_text(r.text)
+        if len(text) >= MIN_TEXT:
+            pages.append((final, text))
+    return pages
+
+
 # --- Picking people -------------------------------------------------------------
 
 def _squash(text):
@@ -302,6 +393,17 @@ def done_accounts():
     return done
 
 
+def website_now_known(accounts):
+    """account_ids marked "no website in Accounts" on either tab that now have one."""
+    has_site = {a["account_id"] for a in accounts if str(a.get("website_domain", "")).strip()}
+    marked = set()
+    for tab in (priority.TAB, TAB):
+        if tab in tab_names():
+            marked |= {r["account_id"] for r in sheet.read_tab(tab)[1]
+                       if "no website in Accounts" in str(r.get("notes", ""))}
+    return marked & has_site
+
+
 def tab_names():
     return [w.title for w in sheet.spreadsheet().worksheets()]
 
@@ -317,6 +419,9 @@ def priority_targets(accounts, done=None):
     website. Takes the accounts in memory, so the monitor can use it right after
     marking new priorities."""
     done = done_accounts() if done is None else done
+    # Firms skipped only because Accounts had no website get another go once
+    # enrich.py has found one.
+    done = done - website_now_known(accounts)
     latest = priority.latest_priority_signals(sheet.read_tab("Signals")[1])
     firms = [a for a in accounts if a.get("signal_priority") == "yes"
              and a.get("status") != "excluded" and a["account_id"] not in done]
@@ -336,7 +441,9 @@ def targets(limit=0, redo_research=False):
     if redo_research:
         for r in rows:
             note = str(r.get("notes", ""))
-            if note.startswith("needs_people_research") and "no website" not in note:
+            has_site = str(by_id.get(r["account_id"], {}).get("website_domain", "")).strip()
+            if note.startswith("needs_people_research") and ("no website" not in note
+                                                             or has_site):
                 done.discard(r["account_id"])
     firms = priority_targets(accounts, done)
     seen = {f["account_id"] for f in firms}
@@ -485,9 +592,26 @@ def run(firms, model, dry_run):
                 print(f"{n:>2}. {firm['firm_name']}: Claude error, retried next run ({e})")
                 results[firm["account_id"]] = "Claude error, retried next run"
                 continue
-            if not picked and js_team_page:
+        if not picked and firm["domain"] and not problem.startswith(("website not", "no website")):
+            # Nobody from the home page links: search the rest of the site (plain code)
+            # and ask Claude once more, only for these firms.
+            more = wider_pages(firm["domain"], [u for u, _ in pages])
+            if more:
+                try:
+                    picked, dropped, note2, listed, cost2 = pick_people(
+                        firm["firm_name"], more, model)
+                except anthropic.APIError as e:
+                    picked, cost2 = [], 0.0
+                    print(f"      wider search: Claude error ({e})")
+                cost += cost2
+                if picked:
+                    pages, problem = more, ""
+                    note = ("Found by the wider search (" + ", ".join(
+                        urlparse(u).path or "/" for u, _ in more[:4]) + "). " + note2).strip()
+        if not problem and not picked:
+            if js_team_page:
                 problem = f"team page drawn by JavaScript ({urlparse(js_team_page).path})"
-            elif not picked:
+            else:
                 problem = "team not listed on the site" if not listed else "nobody suitable found"
         total += cost
         if problem:

@@ -31,6 +31,7 @@ import sys
 from collections import Counter
 
 import config
+import enrich
 import people
 import priority
 import review
@@ -201,6 +202,8 @@ class Run:
         self.priority_results = {}  # account_id -> people found / needs research
         self.people_cost = 0.0
         self.people_error = ""
+        self.website_hints = {}     # account_id -> domain suggested on the Review tab
+        self.website_lines, self.websites_filled, self.website_cost = [], 0, 0.0
         self.new_signals, self.new_accounts, self.review_items = [], [], []
         self.applied_reviews = []
         self.skipped = Counter()
@@ -246,6 +249,11 @@ class Run:
                 account = new_account(self.acc_header, sigs[0]["firm_name_raw"], domain, "",
                                       sigs[0]["source_type"], sigs[0]["trigger_type"],
                                       self.exclusions)
+                # The monitor's own guess ("possible website x") is not trusted as is,
+                # but goes to fill_websites() as a hint (it used to be dropped).
+                guess = re.search(r"possible website (\S+)", str(item.get("reason", "")))
+                if guess and not domain:
+                    self.website_hints[account["account_id"]] = normalise_domain(guess.group(1))
                 self._add_account(account)
                 status = "new_account"
             else:
@@ -481,6 +489,22 @@ class Run:
         self.by_id[account["account_id"]] = account
         self.new_accounts.append(account)
 
+    def fill_websites(self):
+        """Find websites for new firms and signal-priority firms that have none, so
+        people.py can read their team pages (enrich.py: Sonnet + page check)."""
+        firms = [a for a in self.accounts if enrich.needs_website(a)
+                 and (a in self.new_accounts or a.get("signal_priority") == "yes")]
+        if not firms:
+            return
+        print(f"\nFinding websites for {len(firms)} firms (Sonnet + page check):")
+        try:
+            self.websites_filled, self.website_cost, self.website_lines = enrich.fill(
+                firms, self.website_hints, self.dry_run)
+        except Exception as e:  # report, carry on: the firm stays without a website
+            self.website_lines = [f"website step FAILED ({type(e).__name__})"]
+        for line in self.website_lines:
+            print("  " + line)
+
     # --- Write and report -----------------------------------------------------
 
     def write(self):
@@ -491,7 +515,7 @@ class Run:
             rows = [[s.get(c, "") for c in self.sig_header] for s in self.new_signals]
             sheet.tab("Signals").append_rows(rows, value_input_option="RAW",
                                              table_range="A1")
-        if self.new_signals or self.new_accounts:
+        if self.new_signals or self.new_accounts or self.websites_filled:
             sheet.write_tab("Accounts", self.acc_header, self.accounts)
         review.mark_applied(self.applied_reviews)
         clay_inbox.mark_processed(self.clay_rows)
@@ -566,7 +590,8 @@ class Run:
             note = "  FAILED" if st.get("failed") else ""
             print(f"  {name:16} {st['fetched']:>7} {st['new']:>5} {st['passed filter']:>6} "
                   f"{st['classified']:>5} {written:>7} {review_n:>6}{note}")
-        print(f"Run cost: Haiku ${self.cost:.4f}, people (Sonnet) ${self.people_cost:.4f}")
+        print(f"Run cost: Haiku ${self.cost:.4f}, people (Sonnet) ${self.people_cost:.4f}, "
+              f"websites (Sonnet) ${self.website_cost:.4f}")
 
     def summary_markdown(self, review_added, tiers_after, problems):
         """The digest as markdown for the GitHub job summary (private to the repo).
@@ -645,8 +670,12 @@ class Run:
             status = f"❌ {cell(self.failed[name])}" if name in self.failed else "ok"
             lines.append(f"| {name} | {st['fetched']} | {st['new']} | "
                          f"{st['passed filter']} | {written} | {review_n} | {status} |")
+        if self.website_lines:
+            lines += ["", f"**Websites found:** {self.websites_filled} of "
+                          f"{len(self.website_lines)} firms without one"]
+            lines += [f"* {cell(line)}" for line in self.website_lines]
         lines += ["", f"**Run cost:** Haiku ${self.cost:.4f}, people (Sonnet) "
-                      f"${self.people_cost:.4f}", ""]
+                      f"${self.people_cost:.4f}, websites (Sonnet) ${self.website_cost:.4f}", ""]
         return "\n".join(lines)
 
 
@@ -702,6 +731,7 @@ def main():
             written = [s for s in run.new_signals if s["source_url"] == item["url"]]
             run.clay_rows[item["clay_row"]] = written[0]["signal_id"] if written else ""
 
+    run.fill_websites()   # before write(), so found websites are saved with Accounts
     review_added = run.write()
     tiers_after = None
     if args.dry_run:
