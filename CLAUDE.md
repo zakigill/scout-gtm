@@ -64,7 +64,7 @@ Full detail in docs/scout-context.md, section 2. For the code:
 ## System of record: Google Sheet "scout-gtm"
 
 Sheet ID comes from GOOGLE_SHEET_ID. Four working tabs, plus Review (below), Exclusions (described under Data files),
-Clay Inbox, Signal Priority and Open Funds (Pre-Signals) (below). Always address tabs by name, never by
+Clay Inbox, Signal Priority, Open Funds (Pre-Signals) and Skips (below). Always address tabs by name, never by
 position (`.sheet1` is wrong). Header row is row 1; data starts row 2.
 
 **Accounts** (one row per firm, the company universe; includes firms not raising now)
@@ -107,6 +107,16 @@ name_drop_firms, t1_draft, t1_approved, owner, notes
 **Touches** (one row per message or invite; append only)
 touch_id, date, person_id, account_id, channel, touch_type, message_text, opener_type,
 name_drop_used, outcome, sent_by
+
+**Skips** (one row per skip or snooze from the outreach app's To invite list; rows are
+never deleted)
+skip_id, person_id, account_id, firm_name, full_name, signal_id, kind, reason,
+reason_detail, snooze_until, skipped_by, skipped_at, undone_at, undone_by
+* kind skip = off the list while the firm's current signal is signal_id; kind snooze =
+  also until snooze_until. A new signal for the firm ends either (the person comes
+  back). "Restore to list" fills undone_at / undone_by. Each skip also appends a line
+  to People.notes. Skips never write outreach_status: Do not contact is separate and
+  permanent. Reasons: config.SKIP_REASONS.
 
 **Clay Inbox** (one row per Clay alert; Clay appends, the monitor marks; never delete)
 received_at, firm_name, website, headline, url, alert_type, raw_text, processed,

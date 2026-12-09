@@ -107,6 +107,67 @@ def firm_reason(account):
                                          _s(account.get("status")).replace("_", " "))
 
 
+def add_working_days(day, n):
+    """The date n working days (Mon to Fri) after day. Public holidays are not
+    skipped (they differ by country)."""
+    while n > 0:
+        day += timedelta(days=1)
+        if day.weekday() < 5:
+            n -= 1
+    return day
+
+
+# --- Skip / snooze ----------------------------------------------------------------
+
+def load_skips():
+    """Rows of the Skips tab ([] until the tab exists)."""
+    if config.SKIPS_TAB not in [w.title for w in sheet.spreadsheet().worksheets()]:
+        return []
+    return sheet.read_tab(config.SKIPS_TAB)[1]
+
+
+def signal_id(signal):
+    return _s(signal.get("signal_id")) if signal else ""
+
+
+def active_skip(person_skips, current_signal_id, today):
+    """The skip or snooze that hides this person today, or None.
+
+    Both last only while the firm's current signal is the one they were made against
+    (a new signal brings the person back: for a snooze that ends it early). A snooze
+    also ends on its snooze_until date. Undone ones never count."""
+    for s in sorted(person_skips, key=lambda s: _s(s.get("skipped_at")), reverse=True):
+        if _s(s.get("undone_at")) or _s(s.get("signal_id")) != current_signal_id:
+            continue
+        if _s(s.get("kind")) == "snooze":
+            until = _day(s.get("snooze_until"))
+            if until and today >= until:
+                continue
+        return s
+    return None
+
+
+def skip_rows(people, kind, reason, detail, snooze_until, signal):
+    """Skips-tab rows for these people (one each, so each can be restored alone)."""
+    now = datetime.now().isoformat(timespec="seconds")
+    return [{"skip_id": "sk_" + hashlib.sha1(f"{p['person_id']}|{now}".encode()).hexdigest()[:8],
+             "person_id": _s(p["person_id"]), "account_id": _s(p["account_id"]),
+             "firm_name": _s(p.get("firm_name")), "full_name": _s(p.get("full_name")),
+             "signal_id": signal_id(signal), "kind": kind, "reason": reason,
+             "reason_detail": detail.strip(),
+             "snooze_until": snooze_until.isoformat() if snooze_until else "",
+             "skipped_by": config.OUTREACH_SENT_BY, "skipped_at": now,
+             "undone_at": "", "undone_by": ""} for p in people]
+
+
+def skip_note(row):
+    """The line added to People.notes, so the reason is visible in the Sheet too."""
+    what = (f"snoozed until {row['snooze_until']}" if row["kind"] == "snooze" else "skipped")
+    why = row["reason"] + (f": {row['reason_detail']}" if row["reason_detail"] else "")
+    return (f"{what} {row['skipped_at'][:10]} by {row['skipped_by']}: {why}"
+            f" (signal {row['signal_id'] or 'none'})")
+
+
 def stage(person, person_touches, today):
     """(queue, due_date) for one person.
 
@@ -125,10 +186,10 @@ def stage(person, person_touches, today):
     if t3:
         return "finished", None          # no reply after T3: stop
     if t2:
-        due = t2 + timedelta(days=config.T3_AFTER_DAYS)
+        due = add_working_days(t2, config.T3_AFTER_DAYS)
         return ("t3" if today >= due else "waiting"), due
     if t1:
-        due = t1 + timedelta(days=config.T2_AFTER_DAYS)
+        due = add_working_days(t1, config.T2_AFTER_DAYS)
         return ("t2" if today >= due else "waiting"), due
     if status == "connected":
         return "t1", None
@@ -177,13 +238,18 @@ def team_pages(people):
             for aid, c in counts.items()}
 
 
-def queues(people, accounts, touches, signals, today=None):
-    """Return {queue name: [card dicts]} for the app."""
+def queues(people, accounts, touches, signals, today=None, skips=()):
+    """Return {queue name: [card dicts]} for the app. People with an active skip or
+    snooze go to "skipped" instead of "invite"; nothing else changes for them."""
     today = today or date.today()
     by_person = history(touches)
     latest = firm_signals(signals)
     pages = team_pages(people)
-    out = {q: [] for q in ("invite", "t1", "t2", "t3", "replied", "waiting", "finished")}
+    skips_by_person = {}
+    for s in skips:
+        skips_by_person.setdefault(_s(s.get("person_id")), []).append(s)
+    out = {q: [] for q in ("invite", "t1", "t2", "t3", "replied", "waiting", "finished",
+                           "skipped")}
     in_sequence = {}   # account_id -> people already contacted at that firm
     candidates = []
     for p in people:
@@ -203,7 +269,10 @@ def queues(people, accounts, touches, signals, today=None):
             in_sequence[p["account_id"]] = in_sequence.get(p["account_id"], 0) + 1
             out[queue].append(card)
         elif _can_invite(p, account):
-            candidates.append(card)
+            card["skip"] = active_skip(skips_by_person.get(pid, []), signal_id(signal), today)
+            # Skipped people leave the list (the next person at the firm can take
+            # their place); they are listed on the Skipped page instead.
+            (out["skipped"] if card["skip"] else candidates).append(card)
 
     # Invite suggestions: best firms first, best role first within a firm, and no
     # more than MAX_PEOPLE_PER_FIRM per firm counting those already contacted.
@@ -329,6 +398,66 @@ class Writer:
                           row, self.people_header.index(col) + 1),
                       "values": [[value]]} for col, value in updates.items()]
             self.people_ws.batch_update(cells, value_input_option="RAW")
+
+
+    # --- Skips ----------------------------------------------------------------
+
+    def _skips_ws(self):
+        if not hasattr(self, "skips_ws"):
+            self.skips_ws = sheet.tab(config.SKIPS_TAB)
+            self.skips_header = self.skips_ws.row_values(1)
+        return self.skips_ws
+
+    def add_skips(self, rows):
+        """Append skip rows (one call). Never writes outreach_status."""
+        ws = self._skips_ws()
+        ws.append_rows([[r.get(c, "") for c in self.skips_header] for r in rows],
+                       value_input_option="RAW", table_range="A1")
+
+    def add_notes(self, notes):
+        """Append a line to each person's notes ({person_id: text}). The cells are read
+        just before writing, so markers the daily LinkedIn task added since the app
+        loaded are kept (notes are append only)."""
+        col = self.people_header.index("notes") + 1
+        rows = {}
+        for pid in notes:
+            if pid not in self.row_of:
+                self._load_rows()
+            rows[pid] = self.row_of[pid]
+        a1 = {pid: gspread.utils.rowcol_to_a1(r, col) for pid, r in rows.items()}
+        current = self.people_ws.batch_get(list(a1.values()))
+        updates = []
+        for (pid, cell), value in zip(a1.items(), current):
+            old = value[0][0] if value and value[0] else ""
+            new = f"{old} | {notes[pid]}" if old else notes[pid]
+            updates.append({"range": cell, "values": [[new]]})
+        self.people_ws.batch_update(updates, value_input_option="RAW")
+        return {u["range"]: u["values"][0][0] for u in updates}
+
+    def undo_skip(self, skip_id, when):
+        """Mark one skip undone (undone_at / undone_by); the row itself stays."""
+        ws = self._skips_ws()
+        ids = ws.col_values(self.skips_header.index("skip_id") + 1)
+        if skip_id not in ids:
+            raise ValueError(f"{skip_id} not found in Skips")
+        row = ids.index(skip_id) + 1
+        ws.batch_update([{"range": gspread.utils.rowcol_to_a1(
+                              row, self.skips_header.index(col) + 1), "values": [[value]]}
+                         for col, value in (("undone_at", when),
+                                            ("undone_by", config.OUTREACH_SENT_BY))],
+                        value_input_option="RAW")
+
+
+def ensure_skips_tab():
+    """Create the Skips tab with its header (approved by Zaki 9 Dec 2026)."""
+    if config.SKIPS_TAB in [w.title for w in sheet.spreadsheet().worksheets()]:
+        return False
+    ws = sheet.spreadsheet().add_worksheet(config.SKIPS_TAB, rows=500,
+                                           cols=len(config.SKIPS_HEADER))
+    ws.update([config.SKIPS_HEADER], "A1", value_input_option="RAW")
+    ws.format("1:1", {"textFormat": {"bold": True}})
+    ws.freeze(rows=1)
+    return True
 
 
 def log_action(person, action, message_text="", outcome=""):

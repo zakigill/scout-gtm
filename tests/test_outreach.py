@@ -1,0 +1,153 @@
+"""Checks for the outreach rules (outreach.py): skip, snooze, undo, T2 / T3 dates.
+
+Run:  python tests/test_outreach.py      (free: made-up data, no Sheet, no AI)
+"""
+
+import os
+import sys
+from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import outreach  # noqa: E402
+
+TODAY = date(2026, 12, 9)  # a Wednesday
+
+
+def person(pid, aid="ac_1", status="not_contacted"):
+    return {"person_id": pid, "account_id": aid, "firm_name": "Acme Ventures",
+            "full_name": f"Person {pid}", "first_name": "P", "title": "Partner",
+            "role_bucket": "partner_budget_holder", "linkedin_url": "https://linkedin.com/in/x",
+            "outreach_status": status, "invite_date": "", "accepted_date": "",
+            "t1_draft": "", "notes": ""}
+
+
+ACCOUNTS = {"ac_1": {"account_id": "ac_1", "firm_name": "Acme Ventures", "status": "raising_now",
+                     "tier": "A", "total_score": 100, "signal_priority": "yes",
+                     "signal_priority_since": "2026-12-01", "website_domain": "acme.vc"}}
+
+
+def signal(sid, event_date):
+    return {"signal_id": sid, "account_id": "ac_1", "match_status": "matched",
+            "trigger_type": "first_close", "event_date": event_date, "fund_name": "Acme II",
+            "source_type": "news_rss", "source_name": "Sifted", "source_url": "https://x"}
+
+
+def skip(pid, sid, kind="skip", until="", undone=""):
+    return {"skip_id": "sk_" + pid, "person_id": pid, "account_id": "ac_1", "signal_id": sid,
+            "kind": kind, "reason": "Recently closed fund", "snooze_until": until,
+            "skipped_at": "2026-12-09T10:00:00", "undone_at": undone}
+
+
+def invite_ids(q):
+    return {c["person"]["person_id"] for c in q["invite"]}
+
+
+def skipped_ids(q):
+    return {c["person"]["person_id"] for c in q["skipped"]}
+
+
+def run(people, signals, skips=(), touches=(), today=TODAY):
+    return outreach.queues(people, ACCOUNTS, list(touches), signals, today=today,
+                           skips=list(skips))
+
+
+CHECKS = []
+
+
+def check(fn):
+    CHECKS.append(fn)
+    return fn
+
+
+@check
+def skip_removes_without_do_not_contact():
+    people = [person("p1"), person("p2")]
+    q = run(people, [signal("sg_a", "2026-12-01")], [skip("p1", "sg_a")])
+    assert "p1" not in invite_ids(q) and "p1" in skipped_ids(q), "p1 should be skipped"
+    assert "p2" in invite_ids(q), "p2 must stay on the list"
+    assert people[0]["outreach_status"] == "not_contacted", "status must not change"
+    rows = outreach.skip_rows([people[0]], "skip", "Weak signal", "", None,
+                              signal("sg_a", "2026-12-01"))
+    assert "outreach_status" not in rows[0], "a skip row never carries outreach_status"
+
+
+@check
+def do_not_contact_unchanged():
+    people = [person("p1", status="do_not_contact")]
+    q = run(people, [signal("sg_a", "2026-12-01")])
+    assert "p1" in {c["person"]["person_id"] for c in q["finished"]}
+    assert "p1" not in invite_ids(q) and "p1" not in skipped_ids(q)
+
+
+@check
+def new_signal_brings_skipped_person_back():
+    people = [person("p1")]
+    signals = [signal("sg_a", "2026-12-01"), signal("sg_b", "2027-03-01")]
+    q = run(people, signals, [skip("p1", "sg_a")])
+    assert "p1" in invite_ids(q), "a newer signal must end the skip"
+
+
+@check
+def snooze_hides_until_its_date():
+    people = [person("p1")]
+    sigs = [signal("sg_a", "2026-12-01")]
+    s = skip("p1", "sg_a", kind="snooze", until="2027-06-09")
+    assert "p1" in skipped_ids(run(people, sigs, [s], today=date(2027, 6, 8)))
+    assert "p1" in invite_ids(run(people, sigs, [s], today=date(2027, 6, 9))), \
+        "back on the list on the snooze date"
+
+
+@check
+def new_signal_ends_snooze_early():
+    people = [person("p1")]
+    sigs = [signal("sg_a", "2026-12-01"), signal("sg_b", "2027-02-01")]
+    s = skip("p1", "sg_a", kind="snooze", until="2028-06-09")
+    assert "p1" in invite_ids(run(people, sigs, [s], today=date(2027, 2, 2)))
+
+
+@check
+def undo_restores():
+    people = [person("p1")]
+    s = skip("p1", "sg_a", undone="2026-12-09T11:00:00")
+    assert "p1" in invite_ids(run(people, [signal("sg_a", "2026-12-01")], [s]))
+
+
+@check
+def whole_firm_skip_is_one_row_per_person():
+    people = [person("p1"), person("p2"), person("p3")]
+    rows = outreach.skip_rows(people, "skip", "Recently closed fund", "", None,
+                              signal("sg_a", "2026-12-01"))
+    assert [r["person_id"] for r in rows] == ["p1", "p2", "p3"]
+    q = run(people, [signal("sg_a", "2026-12-01")], rows)
+    assert not invite_ids(q) and skipped_ids(q) == {"p1", "p2", "p3"}
+
+
+@check
+def t2_due_five_working_days_after_t1():
+    p = person("p1", status="t1_sent")
+    t1 = [{"person_id": "p1", "touch_type": "t1", "date": "2026-12-09"}]  # Wed
+    assert outreach.stage(p, t1, date(2026, 12, 15)) == ("waiting", date(2026, 12, 16))
+    assert outreach.stage(p, t1, date(2026, 12, 16)) == ("t2", date(2026, 12, 16))
+
+
+@check
+def t3_due_seven_working_days_after_t2():
+    p = person("p1", status="t1_sent")
+    touches = [{"person_id": "p1", "touch_type": "t1", "date": "2026-12-09"},
+               {"person_id": "p1", "touch_type": "t2", "date": "2026-12-16"}]  # Wed
+    assert outreach.stage(p, touches, date(2026, 12, 24))[0] == "waiting"
+    assert outreach.stage(p, touches, date(2026, 12, 25)) == ("t3", date(2026, 12, 25))
+
+
+if __name__ == "__main__":
+    failed = 0
+    for fn in CHECKS:
+        try:
+            fn()
+            print(f"ok    {fn.__name__}")
+        except AssertionError as e:
+            failed += 1
+            print(f"FAIL  {fn.__name__}: {e}")
+    print(f"\n{len(CHECKS) - failed} of {len(CHECKS)} passed")
+    sys.exit(1 if failed else 0)

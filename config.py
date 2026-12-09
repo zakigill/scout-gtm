@@ -86,8 +86,9 @@ RECONTACT_COOLDOWN_DAYS = 90
 
 # Follow-up timing for the outreach app (outreach.py). Days counted from the
 # previous message, only while the person has not replied.
-T2_AFTER_DAYS = 5   # T2 is due 5 days after T1
-T3_AFTER_DAYS = 7   # T3 is due 7 days after T2; after T3 the sequence stops
+# Counted in working days (Mon to Fri), decided 9 Dec 2026.
+T2_AFTER_DAYS = 5   # T2 is due 5 working days after T1
+T3_AFTER_DAYS = 7   # T3 is due 7 working days after T2; after T3 the sequence stops
 
 # Invite queue: at most this many people per firm in the sequence at once, and a
 # weekly cap shown in the app (LinkedIn restricts accounts that invite too fast).
@@ -108,6 +109,20 @@ NEVER_NAME_DROP = ["Extantia"]
 # Clay writes fetched LinkedIn posts here (docs/clay-posts.md).
 LINKEDIN_POSTS_TAB = "LinkedIn Posts"
 LINKEDIN_POSTS_HEADER = ["person_id", "linkedin_url", "fetched_at", "posts_raw"]
+
+# Skip / snooze on the To invite list (never touches outreach_status or do_not_contact).
+# A skip lasts while the firm's current signal is the one skipped on; a snooze also
+# ends on its date. A new signal ends either, so the person comes back.
+SKIP_REASONS = ["Recently closed fund", "Wrong fit (stage / sector / geography)",
+                "Already in conversation via someone else", "Weak signal", "Other"]
+SNOOZE_MONTHS = [3, 6, 12, 18]
+SNOOZE_DEFAULT_MONTHS = 6
+SNOOZE_MONTHS_BY_REASON = {"Recently closed fund": 18}
+SKIP_WHOLE_FIRM_BY_DEFAULT = {"Recently closed fund"}   # "apply to everyone at this firm"
+SKIPS_TAB = "Skips"
+SKIPS_HEADER = ["skip_id", "person_id", "account_id", "firm_name", "full_name", "signal_id",
+                "kind", "reason", "reason_detail", "snooze_until", "skipped_by", "skipped_at",
+                "undone_at", "undone_by"]
 
 # Who to invite first at a firm (lower = earlier). IR feels the fundraising pain most.
 ROLE_ORDER = {"fundraising_ir": 0, "partner_budget_holder": 1, "junior_daily_user": 2,

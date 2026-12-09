@@ -423,6 +423,13 @@ no HeyReach yet.
       outreach_status / invite_date / accepted_date. Free to run (no AI calls).
 * [x] Always on (8 Dec 2026): starts at login via ~/Library/LaunchAgents/
       com.scout.outreach-app.plist, bookmark http://localhost:8501.
+* [x] Skip / Snooze on To invite (9 Dec 2026): reason required, optional "everyone at
+      this firm" (default for "Recently closed fund", which also defaults to an
+      18-month snooze); Skips tab + a People.notes line; Skipped page with Restore; a
+      new signal brings people back (ends a snooze early). Never touches
+      outreach_status / do_not_contact. Tests: python tests/test_outreach.py.
+* [x] T2 / T3 counted in working days (5 and 7); public holidays not skipped.
+* [x] Team page button per firm; up to 5 people per firm.
 * [ ] Zaki to use it for a week and say what to change (undo button? snooze? T2/T3 drafts?).
 * [x] Message suggestions (9 Dec 2026): T2 / T3 boxes prefilled with Zaki's wording
       (config.T2_TEMPLATE / T3_TEMPLATE); "Suggest T1" on each T1 card = one Sonnet

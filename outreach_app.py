@@ -6,7 +6,7 @@ click is logged in the Google Sheet (Touches + People) by outreach.py, so the Sh
 stays the single record of who was contacted.
 """
 
-from datetime import date
+from datetime import date, datetime
 
 import streamlit as st
 
@@ -26,7 +26,7 @@ st.set_page_config(page_title="Scout outreach", layout="wide")
 def data():
     people, accounts, touches, signals = outreach.load()
     return {"people": people, "accounts": accounts, "touches": touches, "signals": signals,
-            "posts": clay_posts.all_posts()}
+            "posts": clay_posts.all_posts(), "skips": outreach.load_skips()}
 
 
 @st.cache_resource(show_spinner="Loading customer profiles for name-drops...")
@@ -298,15 +298,143 @@ def invite_card(card):
     key = f"inv_{p['person_id']}"
     url = str(p["linkedin_url"]).strip()
     st.divider()
-    c1, c2, c3, c4 = st.columns([4, 1, 1, 1])
+    c1, c2, c3, c4, c5, c6 = st.columns([4, 1, 1, 1, 1, 1])
     c1.markdown(f"**{p['full_name']}** · {p['title']}  \n"
                 f":gray[{(p['role_bucket'] or 'unknown role').replace('_', ' ')}]")
     if url:
         c2.link_button("LinkedIn profile", url)
     c3.button("Invited", key=key, type="primary", on_click=do, args=(p, "invited"))
-    c4.button("Do not contact", key=f"dnc_{key}", on_click=do, args=(p, "do_not_contact"))
+    with c4.popover("Skip"):
+        skip_form(card, "skip", key)
+    with c5.popover("Snooze"):
+        skip_form(card, "snooze", key)
+    c6.button("Do not contact", key=f"dnc_{key}", on_click=do, args=(p, "do_not_contact"))
     if not url:
         url_box(p, key)
+
+
+# --- Skip / snooze ------------------------------------------------------------------
+
+def add_months(day, months):
+    import calendar
+    y, m = divmod(day.month - 1 + months, 12)
+    y, m = day.year + y, m + 1
+    return day.replace(year=y, month=m, day=min(day.day, calendar.monthrange(y, m)[1]))
+
+
+SNOOZE_CHOICES = [f"{n} months" for n in config.SNOOZE_MONTHS] + ["Custom date"]
+
+
+def _snooze_label(reason):
+    months = config.SNOOZE_MONTHS_BY_REASON.get(reason, config.SNOOZE_DEFAULT_MONTHS)
+    return f"{months} months"
+
+
+def reason_changed(kind, key):
+    """Callback: a reason sets the sensible defaults ("Recently closed fund" -> whole
+    firm, 18 months); both can still be changed by hand."""
+    ss = st.session_state
+    reason = ss[f"r_{kind}_{key}"]
+    ss[f"f_{kind}_{key}"] = reason in config.SKIP_WHOLE_FIRM_BY_DEFAULT
+    if kind == "snooze":
+        ss[f"m_{key}"] = _snooze_label(reason)
+
+
+def skip_form(card, kind, key):
+    """The Skip / Snooze form inside its popover."""
+    ss = st.session_state
+    if f"r_{kind}_{key}" not in ss:   # defaults follow the first reason in the list
+        ss[f"r_{kind}_{key}"] = config.SKIP_REASONS[0]
+        ss[f"f_{kind}_{key}"] = config.SKIP_REASONS[0] in config.SKIP_WHOLE_FIRM_BY_DEFAULT
+        ss[f"m_{key}"] = _snooze_label(config.SKIP_REASONS[0])
+    st.selectbox("Reason", config.SKIP_REASONS, key=f"r_{kind}_{key}",
+                 on_change=reason_changed, args=(kind, key))
+    st.text_input("Details (needed for Other)", key=f"x_{kind}_{key}")
+    if kind == "snooze":
+        st.radio("Snooze for", SNOOZE_CHOICES, key=f"m_{key}", horizontal=True)
+        if ss.get(f"m_{key}") == "Custom date":
+            st.date_input("Until", key=f"d_{key}", min_value=date.today(),
+                          value=add_months(date.today(), config.SNOOZE_DEFAULT_MONTHS))
+    st.checkbox(f"Apply to everyone at {card['person']['firm_name']} not yet contacted",
+                key=f"f_{kind}_{key}")
+    st.button("Snooze" if kind == "snooze" else "Skip for this signal",
+              key=f"go_{kind}_{key}", type="primary", on_click=do_skip, args=(card, kind, key))
+
+
+def do_skip(card, kind, key):
+    """Callback: write the skip / snooze (Skips tab + a note on each person). Never
+    touches outreach_status, so Do not contact is unaffected."""
+    ss, p = st.session_state, card["person"]
+    reason, detail = ss[f"r_{kind}_{key}"], ss.get(f"x_{kind}_{key}", "")
+    if reason == "Other" and not detail.strip():
+        ss.setdefault("errors", {})[str(p["person_id"])] = "Add a detail for 'Other'."
+        return
+    until = None
+    if kind == "snooze":
+        choice = ss[f"m_{key}"]
+        until = (ss.get(f"d_{key}") if choice == "Custom date"
+                 else add_months(date.today(), int(choice.split()[0])))
+    d = data()
+    targets = [p]
+    if ss.get(f"f_{kind}_{key}"):
+        # Everyone at the firm not yet contacted (including people not shown yet),
+        # except anyone already skipped on this same signal.
+        sid = outreach.signal_id(card.get("signal"))
+        already = {s["person_id"] for s in d["skips"]
+                   if outreach.active_skip([s], sid, date.today())}
+        targets = [x for x in d["people"] if x["account_id"] == p["account_id"]
+                   and (str(x["outreach_status"]).strip() or "not_contacted") == "not_contacted"
+                   and str(x["person_id"]) not in already]
+    rows = outreach.skip_rows(targets, kind, reason, detail, until, card.get("signal"))
+    try:
+        writer().add_skips(rows)
+        writer().add_notes({r["person_id"]: outreach.skip_note(r) for r in rows})
+    except Exception as e:
+        ss.setdefault("errors", {})[str(p["person_id"])] = (
+            f"Could not save the {kind}: {e}" + (" (has the Skips tab been created?)"
+                                                 if "Skips" in str(e) else ""))
+        return
+    d["skips"].extend(rows)
+    for x in targets:
+        x["notes"] = (str(x.get("notes") or "") + " | " if x.get("notes") else "") + \
+            outreach.skip_note(next(r for r in rows if r["person_id"] == str(x["person_id"])))
+        ss.setdefault("done", {})[str(x["person_id"])] = (
+            f"snoozed until {until.isoformat()}" if until else "skipped for this signal")
+
+
+def restore(card):
+    """Callback: undo a skip / snooze; the person is back on To invite."""
+    ss, s, p = st.session_state, card["skip"], card["person"]
+    now = datetime.now().isoformat(timespec="seconds")
+    try:
+        writer().undo_skip(s["skip_id"], now)
+        writer().add_notes({str(p["person_id"]): f"restored to list {now[:10]} by "
+                                                 f"{config.OUTREACH_SENT_BY}"})
+    except Exception as e:
+        ss.setdefault("errors", {})[str(p["person_id"])] = f"Could not restore: {e}"
+        return
+    s["undone_at"] = now
+    ss.setdefault("done", {})[str(p["person_id"])] = "restored to To invite"
+
+
+def skip_line(s):
+    """One line describing a skip / snooze for the cards and Search."""
+    what = (f"Snoozed until {s['snooze_until']}" if s["kind"] == "snooze" else "Skipped")
+    why = s["reason"] + (f" ({s['reason_detail']})" if s.get("reason_detail") else "")
+    return (f"{what} by {s['skipped_by']} on {str(s['skipped_at'])[:10]}: {why} · "
+            f"signal {s['signal_id'] or 'none'}")
+
+
+@st.fragment
+def skipped_card(card):
+    p = card["person"]
+    if done_line(p):
+        return
+    st.divider()
+    c1, c2 = st.columns([5, 1])
+    c1.markdown(f"**{p['full_name']}** · {p['title']}  \n:gray[{skip_line(card['skip'])}]")
+    c2.button("Restore to list", key=f"restore_{p['person_id']}", on_click=restore,
+              args=(card,))
 
 
 def nice_date(day):
@@ -381,20 +509,25 @@ def search(people, touches):
                         f"`{p['outreach_status'] or 'not_contacted'}`")
             for t in hist.get(str(p["person_id"]), []):
                 st.write(f"{t['date']} · {t['touch_type']} {t['outcome']}")
+            for s in data()["skips"]:
+                if str(s["person_id"]) == str(p["person_id"]):
+                    st.caption(skip_line(s) + (f" · restored {str(s['undone_at'])[:10]}"
+                                               if s.get("undone_at") else ""))
 
 
 # --- Page -------------------------------------------------------------------
 
 d = data()
 people, accounts, touches, signals = d["people"], d["accounts"], d["touches"], d["signals"]
-q = outreach.queues(people, accounts, touches, signals)
+q = outreach.queues(people, accounts, touches, signals, skips=d["skips"])
 st.session_state["done"] = {}   # a full redraw puts everyone in their new queue
 
 st.title("Scout outreach")
 with st.sidebar:
     st.metric("Invites in the last 7 days",
               f"{outreach.invites_this_week(touches)} / {config.INVITES_PER_WEEK}")
-    st.caption(f"T2 {config.T2_AFTER_DAYS} days after T1; T3 {config.T3_AFTER_DAYS} days "
+    st.caption(f"T2 {config.T2_AFTER_DAYS} working days after T1; T3 "
+               f"{config.T3_AFTER_DAYS} working days "
                f"after T2; max {config.MAX_PEOPLE_PER_FIRM} people per firm.")
     st.caption(f"Today: {date.today().isoformat()}")
     if st.button("Reload from Sheet"):
@@ -406,8 +539,8 @@ with st.sidebar:
 # The chosen page lives in session_state and only that page is drawn. (A radio was
 # tried: Streamlit resets one whose labels change, and the labels carry counts.)
 PAGES = {"t1": "Send T1", "t2": "T2 due", "t3": "T3 due", "replied": "Replied",
-         "invite": "To invite", "waiting": "Waiting", "finished": "Finished",
-         "search": "Search"}
+         "invite": "To invite", "waiting": "Waiting", "skipped": "Skipped",
+         "finished": "Finished", "search": "Search"}
 
 
 def go(page_key):
@@ -449,6 +582,13 @@ elif page == "waiting":
     if not pending:
         st.info("Nobody yet.")
     by_firm(pending, waiting_card)
+elif page == "skipped":
+    st.caption("Skipped or snoozed from To invite. They come back by themselves when "
+               "their firm has a new signal, or a snooze reaches its date. "
+               "Do not contact is a separate, permanent flag (under Finished).")
+    if not q["skipped"]:
+        st.info("Nobody skipped or snoozed.")
+    by_firm(q["skipped"], skipped_card)
 elif page == "finished":
     for card in q["finished"]:
         p = card["person"]
