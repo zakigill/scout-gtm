@@ -114,7 +114,8 @@ LINKEDIN_POSTS_HEADER = ["person_id", "linkedin_url", "fetched_at", "posts_raw"]
 # A skip lasts while the firm's current signal is the one skipped on; a snooze also
 # ends on its date. A new signal ends either, so the person comes back.
 SKIP_REASONS = ["Recently closed fund", "Wrong fit (stage / sector / geography)",
-                "Already in conversation via someone else", "Weak signal", "Other"]
+                "Already in conversation via someone else", "Has already ignored me on LinkedIn",
+                "Weak signal", "Other"]
 SNOOZE_MONTHS = [3, 6, 12, 18]
 SNOOZE_DEFAULT_MONTHS = 6
 SNOOZE_MONTHS_BY_REASON = {"Recently closed fund": 18}
