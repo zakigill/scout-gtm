@@ -165,11 +165,24 @@ def _can_invite(person, account):
         _s(account.get("status")) in ("raising_now", "likely_raising_soon")
 
 
+def team_pages(people):
+    """{account_id: the firm's team page}: the page people.py found most of the firm's
+    people on (their notes end "(from www.firm.com/team)")."""
+    from collections import Counter
+    counts = {}
+    for p in people:
+        for page in re.findall(r"\(from ([^)\s]+\.[^)\s]+)\)", _s(p.get("notes"))):
+            counts.setdefault(_s(p["account_id"]), Counter())[page] += 1
+    return {aid: "https://" + c.most_common(1)[0][0].split("://")[-1]
+            for aid, c in counts.items()}
+
+
 def queues(people, accounts, touches, signals, today=None):
     """Return {queue name: [card dicts]} for the app."""
     today = today or date.today()
     by_person = history(touches)
     latest = firm_signals(signals)
+    pages = team_pages(people)
     out = {q: [] for q in ("invite", "t1", "t2", "t3", "replied", "waiting", "finished")}
     in_sequence = {}   # account_id -> people already contacted at that firm
     candidates = []
@@ -182,7 +195,10 @@ def queues(people, accounts, touches, signals, today=None):
         source, source_url = source_line(account, signal)
         card = {"person": p, "account": account, "touches": hist, "due": due,
                 "reason": firm_reason(account) if account else "",
-                "source": source, "source_url": source_url, "signal": signal}
+                "source": source, "source_url": source_url, "signal": signal,
+                "team_page": pages.get(_s(p["account_id"]), ""),
+                "website": ("https://" + _s(account.get("website_domain")))
+                if account and _s(account.get("website_domain")) else ""}
         if queue != "invite":
             in_sequence[p["account_id"]] = in_sequence.get(p["account_id"], 0) + 1
             out[queue].append(card)

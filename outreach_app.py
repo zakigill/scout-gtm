@@ -222,10 +222,15 @@ def by_firm(cards, show_card):
         with st.container(border=True):
             st.subheader(f"{first['person']['firm_name']}  ({len(firm_cards)})")
             st.caption(first["reason"])
-            c1, c2 = st.columns([4, 1])
+            c1, c2, c3 = st.columns([4, 1, 1])
             c1.caption(first["source"])
             if first["source_url"]:
                 c2.link_button("Signal source", first["source_url"])
+            # The page people.py read the team from, else the firm's home page.
+            if first["team_page"]:
+                c3.link_button("Team page", first["team_page"])
+            elif first["website"]:
+                c3.link_button("Website", first["website"])
             for card in firm_cards:
                 show_card(card)
 
