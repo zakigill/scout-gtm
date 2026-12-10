@@ -308,6 +308,15 @@ def invite_all(firm_cards):
         ss.setdefault("done", {})[str(p["person_id"])] = "invited"
 
 
+def open_profiles(urls):
+    """Callback: open every profile in a new tab of the Mac's default browser. The
+    app runs on this Mac, so Python can open them directly (a web page opening many
+    tabs at once is stopped by the browser's pop-up blocker)."""
+    import webbrowser
+    for url in urls:
+        webbrowser.open_new_tab(url)
+
+
 def by_firm(cards, show_card, firm_button=False):
     """Draw cards grouped by firm, in queue order: one bordered block per firm with
     the firm's name, why it is a target and its signal source, then its people.
@@ -319,8 +328,16 @@ def by_firm(cards, show_card, firm_button=False):
         first = firm_cards[0]
         with st.container(border=True):
             if firm_button:
-                h1, h2 = st.columns([4, 1])
+                h1, h3, h2 = st.columns([3, 1, 1])
                 h1.subheader(f"{first['person']['firm_name']}  ({len(firm_cards)})")
+                urls = [str(c["person"]["linkedin_url"]).strip() for c in firm_cards
+                        if str(c["person"]["linkedin_url"]).strip()]
+                missing = len(firm_cards) - len(urls)
+                h3.button(f"Open {len(urls)} LinkedIn profiles"
+                          + (f" ({missing} without URL)" if missing else ""),
+                          key=f"openall_{first['person']['account_id']}",
+                          icon=":material/open_in_new:", on_click=open_profiles,
+                          args=(urls,), disabled=not urls, use_container_width=True)
                 h2.button(f"Mark all {len(firm_cards)} as invited",
                           key=f"invall_{first['person']['account_id']}",
                           icon=":material/done_all:", on_click=invite_all,
