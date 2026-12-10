@@ -435,6 +435,10 @@ no HeyReach yet.
       (reasons now include "Has already ignored me on LinkedIn" and "Has not accepted
       my LinkedIn request"). Page bar: tiles with icons, people and firm counts.
 * [x] Team page button per firm; up to 5 people per firm.
+* [x] Stats page (sidebar, 10 Dec 2026): funnel with connection / reply / meeting rates,
+      last 7 days, results by role and by firm type (outreach.stats). Basis for step 6.
+* [x] To invite: per firm "Mark all as invited" and "Open N LinkedIn profiles"; T1
+      cards: edit with Claude (instruction box + undo) and a copy box.
 * [ ] Zaki to use it for a week and say what to change (undo button? snooze? T2/T3 drafts?).
 * [x] Message suggestions (9 Dec 2026): T2 / T3 boxes prefilled with Zaki's wording
       (config.T2_TEMPLATE / T3_TEMPLATE); "Suggest T1" on each T1 card = one Sonnet

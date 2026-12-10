@@ -341,6 +341,53 @@ def queues(people, accounts, touches, signals, today=None, skips=()):
     return out
 
 
+def person_funnel(person, person_touches):
+    """Which funnel steps one person has reached (True / False each)."""
+    kinds = {_s(t.get("touch_type")) for t in person_touches}
+    outcomes = {_s(t.get("outcome")) for t in person_touches}
+    status = _s(person.get("outreach_status"))
+    invited = "invite" in kinds or status in ("invited", "connected", "t1_sent", "replied",
+                                                "meeting_booked", "not_interested")
+    t1 = "t1" in kinds
+    replied = "reply_in" in kinds or status in ("replied", "meeting_booked")
+    return {"invited": invited,
+            # Accepted: marked Accepted, or we have since messaged them.
+            "accepted": bool(_s(person.get("accepted_date"))) or t1 or replied
+                        or status in ("connected", "t1_sent"),
+            "t1": t1, "replied": replied,
+            "positive": "positive" in outcomes or "meeting_booked" in outcomes
+                        or status == "meeting_booked",
+            "meeting": "meeting_booked" in outcomes or status == "meeting_booked",
+            "not_interested": status == "not_interested",
+            "do_not_contact": status == "do_not_contact"}
+
+
+def stats(people, touches, accounts=None, since=None):
+    """Outreach funnel numbers for the Stats page. since: only people first invited
+    on or after that date (None = all time)."""
+    by_person = history(touches)
+    rows = []
+    for p in people:
+        hist = by_person.get(_s(p["person_id"]), [])
+        f = person_funnel(p, hist)
+        if not f["invited"]:
+            continue
+        first_invite = (last_date([t for t in hist if t.get("touch_type") == "invite"], "invite")
+                        or _day(p.get("invite_date")))
+        if since and (not first_invite or first_invite < since):
+            continue
+        account = (accounts or {}).get(_s(p["account_id"]), {})
+        group = ("Signal priority" if _s(account.get("signal_priority")) == "yes"
+                 else f"Tier {_s(account.get('tier')) or '?'}")
+        rows.append(dict(f, role=_s(p.get("role_bucket")) or "unknown", firm_type=group,
+                         invite_day=first_invite))
+    return rows
+
+
+def rate(part, whole):
+    return f"{100 * part / whole:.0f}%" if whole else "n/a"
+
+
 def invites_this_week(touches, today=None):
     today = today or date.today()
     start = today - timedelta(days=6)

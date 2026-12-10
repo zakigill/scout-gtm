@@ -196,6 +196,27 @@ def invited_not_accepted_can_be_skipped():
     assert [c["person"]["person_id"] for c in q["waiting"]] == ["p1"], "restore -> Waiting"
 
 
+@check
+def stats_funnel():
+    inv = lambda pid, d="2026-12-01": {"person_id": pid, "touch_type": "invite", "date": d,
+                                       "outcome": ""}
+    people = [person("a", status="invited"),                       # invited only
+              dict(person("b", status="t1_sent"), accepted_date="2026-12-03"),
+              dict(person("c", status="meeting_booked"), accepted_date="2026-12-03"),
+              person("d")]                                         # never invited
+    touches = [inv("a"), inv("b"), inv("c"),
+               {"person_id": "b", "touch_type": "t1", "date": "2026-12-04", "outcome": ""},
+               {"person_id": "c", "touch_type": "t1", "date": "2026-12-04", "outcome": ""},
+               {"person_id": "c", "touch_type": "reply_in", "date": "2026-12-05",
+                "outcome": "meeting_booked"}]
+    rows = outreach.stats(people, touches, ACCOUNTS)
+    count = lambda k: sum(r[k] for r in rows)
+    assert len(rows) == 3, "d was never invited"
+    assert (count("accepted"), count("t1"), count("replied"), count("meeting")) == (2, 2, 1, 1)
+    assert outreach.rate(count("accepted"), len(rows)) == "67%"
+    assert outreach.stats(people, touches, ACCOUNTS, since=date(2026, 12, 2)) == []
+
+
 if __name__ == "__main__":
     failed = 0
     for fn in CHECKS:

@@ -591,6 +591,70 @@ def skipped_card(card):
               args=(card,))
 
 
+def show_stats():
+    """Stats page: the outreach funnel from People and Touches (free, no AI)."""
+    import pandas as pd
+    from datetime import timedelta
+    rows = outreach.stats(people, touches, accounts)
+    n = len(rows)
+    c = {k: sum(r[k] for r in rows) for k in ("accepted", "t1", "replied", "positive",
+                                              "meeting", "not_interested", "do_not_contact")}
+    st.subheader("Funnel (all time)")
+    m = st.columns(6)
+    m[0].metric("Invites sent", n)
+    m[1].metric("Accepted", c["accepted"], help="Marked Accepted, or messaged since")
+    m[2].metric("Connection rate", outreach.rate(c["accepted"], n), help="Accepted ÷ invited")
+    m[3].metric("T1s sent", c["t1"])
+    m[4].metric("Reply rate", outreach.rate(c["replied"], c["t1"]),
+                help="People who replied ÷ people sent a T1")
+    m[5].metric("Meetings booked", c["meeting"],
+                help=f"Meeting rate {outreach.rate(c['meeting'], c['t1'])} of T1s sent")
+    m = st.columns(6)
+    m[0].metric("Replies", c["replied"])
+    m[1].metric("Positive replies", c["positive"])
+    m[2].metric("Not interested", c["not_interested"])
+    m[3].metric("Do not contact", c["do_not_contact"])
+    pending = [x for x in q["waiting"] if not x["due"]]
+    ages = [(date.today() - d).days for d in
+            (outreach.parse_day(x["person"]["invite_date"]) for x in pending) if d]
+    m[4].metric("Waiting to accept", len(pending),
+                help=f"Average invite age {sum(ages) / len(ages):.0f} days" if ages else None)
+    m[5].metric("Skipped / snoozed", len(q["skipped"]))
+
+    st.subheader("Last 7 days")
+    week = date.today() - timedelta(days=6)
+    recent = lambda kind: sum(1 for x in touches if x["touch_type"] == kind
+                              and (outreach.parse_day(x["date"]) or date.min) >= week)
+    accepted_7 = sum(1 for p in people
+                     if (outreach.parse_day(p.get("accepted_date")) or date.min) >= week)
+    meetings_7 = sum(1 for x in touches if x["outcome"] == "meeting_booked"
+                     and (outreach.parse_day(x["date"]) or date.min) >= week)
+    m = st.columns(6)
+    m[0].metric("Invites sent", recent("invite"),
+                help=f"Weekly target {config.INVITES_PER_WEEK}")
+    m[1].metric("Accepted", accepted_7)
+    m[2].metric("T1s sent", recent("t1"))
+    m[3].metric("T2 / T3 sent", recent("t2") + recent("t3"))
+    m[4].metric("Replies", recent("reply_in"))
+    m[5].metric("Meetings booked", meetings_7)
+
+    if rows:
+        def table(key, title):
+            df = pd.DataFrame(rows)
+            g = df.groupby(key).agg(invited=("invited", "sum"), accepted=("accepted", "sum"),
+                                    t1_sent=("t1", "sum"), replied=("replied", "sum"),
+                                    meetings=("meeting", "sum")).reset_index()
+            g["connection rate"] = [outreach.rate(a, i) for a, i in zip(g.accepted, g.invited)]
+            g["reply rate"] = [outreach.rate(r, s) for r, s in zip(g.replied, g.t1_sent)]
+            st.subheader(title)
+            st.dataframe(g.rename(columns={key: title.split(" by ")[-1].capitalize()}),
+                         hide_index=True, use_container_width=True)
+        table("role", "Results by role")
+        table("firm_type", "Results by firm type")
+    st.caption("Rates need a few weeks of data to mean much. Accepts only count once you "
+               "click Accepted, so keep Waiting up to date.")
+
+
 def nice_date(day):
     return day.strftime("%a %-d %b")
 
@@ -688,6 +752,9 @@ with st.sidebar:
                f"{config.T3_AFTER_DAYS} working days "
                f"after T2; max {config.MAX_PEOPLE_PER_FIRM} people per firm.")
     st.caption(f"Today: {date.today().isoformat()}")
+    st.button("Stats", icon=":material/insights:", use_container_width=True,
+              type="primary" if st.session_state.get("page") == "stats" else "secondary",
+              on_click=lambda: st.session_state.update(page="stats"))
     if st.button("Reload from Sheet"):
         # Also re-syncs the People tracking columns (e.g. a snooze that has ended or
         # a new signal from the Monday monitor changes them without any click).
@@ -773,6 +840,8 @@ elif page == "waiting":
     if not pending:
         st.info("Nobody yet.")
     by_firm(pending, waiting_card)
+elif page == "stats":
+    show_stats()
 elif page == "skipped":
     st.caption("Skipped or snoozed from To invite or Waiting to accept. They come back "
                "by themselves (to the list they left) when "
