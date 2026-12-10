@@ -317,6 +317,51 @@ def draft_t1(person, account, signal, posts, profiles, rest=""):
     return result, cost
 
 
+EDIT_SCHEMA = {
+    "type": "object",
+    "properties": {"message": {"type": "string"}, "changed": {"type": "string"},
+                   "warnings": {"type": "array", "items": {"type": "string"}}},
+    "required": ["message", "changed", "warnings"],
+    "additionalProperties": False,
+}
+
+EDIT_TASK = """Zaki is editing a LinkedIn message to one prospect and tells you how to
+change it. Apply his instruction to the message and return the whole revised
+message. Change only what he asks; keep everything else as it is, including line
+breaks. Keep to section 8 of the Scout context: his tone, no em dashes, no hype,
+never invent facts (use only the facts given), and name-drop only customers on the
+list given. If the instruction asks for something the rules forbid or the facts do not
+support, do the closest safe thing and say so in warnings. changed: one short sentence
+on what you changed. Any customer on the list may be name-dropped (Zaki has cleared
+them): do not warn about whose relationship a customer is."""
+
+
+def edit_message(message, instruction, person, account, signal, posts, profiles):
+    """One Sonnet call that rewrites the current message as Zaki instructs.
+    Returns (result dict with message / changed / warnings, cost)."""
+    facts = _facts(person, account, signal, posts, profiles, date.today().isoformat())
+    response = anthropic.Anthropic().messages.create(
+        model=config.MODEL_DRAFT,
+        max_tokens=3000,
+        system=[{"type": "text", "text": "# Scout context\n\n" + _context(),
+                 "cache_control": {"type": "ephemeral"}},
+                {"type": "text", "text": EDIT_TASK}],
+        output_config={"effort": "low",
+                       "format": {"type": "json_schema", "schema": EDIT_SCHEMA}},
+        messages=[{"role": "user", "content": f"{facts}\n\nCurrent message:\n{message}"
+                                              f"\n\nZaki's instruction: {instruction}"}],
+    )
+    cost = _cost(response.usage)
+    if response.stop_reason == "refusal":
+        raise RuntimeError("Claude declined this edit")
+    result = _json_reply(response)
+    result["message"] = result["message"].replace("\u2014", ",").replace("\u2013", ",")
+    for never in config.NEVER_NAME_DROP:
+        if never.lower() in result["message"].lower():
+            result["warnings"].append(f"Mentions {never}: never name-drop them")
+    return result, cost
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--profiles", action="store_true", help="build missing customer profiles")

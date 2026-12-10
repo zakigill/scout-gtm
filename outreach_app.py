@@ -128,6 +128,70 @@ def suggest_t1(card, msg_key):
     st.session_state.setdefault("t1_info", {})[pid] = dict(result, cost=cost)
 
 
+def edit_with_claude(card, msg_key, ask_key):
+    """Callback: Claude rewrites the message in the box as instructed. The previous
+    version is kept so "Undo last edit" can put it back."""
+    ss, p = st.session_state, card["person"]
+    pid = str(p["person_id"])
+    instruction = ss.get(ask_key, "").strip()
+    if not instruction:
+        ss.setdefault("errors", {})[pid] = "Type how you want the message changed first."
+        return
+    current = ss.get(msg_key, "")
+    try:
+        result, cost = drafts.edit_message(current, instruction, p, card["account"],
+                                           card.get("signal"),
+                                           data()["posts"].get(pid) or [],
+                                           name_drop_profiles())
+        writer().write(pid, None, {"t1_draft": result["message"]})
+    except Exception as e:
+        ss.setdefault("errors", {})[pid] = f"Could not edit: {e}"
+        return
+    ss.setdefault("versions", {}).setdefault(msg_key, []).append(current)
+    ss[msg_key] = result["message"]
+    p["t1_draft"] = result["message"]
+    ss[ask_key] = ""   # ready for the next instruction
+    ss.setdefault("edit_info", {})[pid] = dict(result, cost=cost, instruction=instruction)
+
+
+def undo_edit(card, msg_key):
+    ss = st.session_state
+    versions = ss.setdefault("versions", {}).get(msg_key)
+    if versions:
+        ss[msg_key] = versions.pop()
+        ss.setdefault("edit_info", {}).pop(str(card["person"]["person_id"]), None)
+
+
+def copy_box(text):
+    """The message in a box with Streamlit's copy icon (top right), to paste into
+    LinkedIn; the LinkedIn profile button is at the top of the card."""
+    if text.strip():
+        st.caption("Copy to paste into LinkedIn: click the copy icon at the top right "
+                   "of the box below.")
+        st.code(text, language=None, wrap_lines=True)
+
+
+def edit_panel(card, key, msg_key):
+    """Right-hand side of a T1 card: tell Claude how to change the message."""
+    pid = str(card["person"]["person_id"])
+    ask_key = f"ask_{key}"
+    st.text_area("Tell Claude how to change this message", key=ask_key, height=100,
+                 placeholder="e.g. shorter · warmer opener · use HCVC instead of ETF Partners "
+                             "· quote her post on LP relationships")
+    c1, c2 = st.columns(2)
+    c1.button("Edit with Claude (~2 cents)", key=f"edit_{key}", type="primary",
+              on_click=edit_with_claude, args=(card, msg_key, ask_key),
+              use_container_width=True)
+    c2.button("Undo last edit", key=f"undo_{key}", on_click=undo_edit, args=(card, msg_key),
+              disabled=not st.session_state.get("versions", {}).get(msg_key),
+              use_container_width=True)
+    info = st.session_state.get("edit_info", {}).get(pid)
+    if info:
+        st.caption(f"“{info['instruction']}” → {info['changed']} · cost ${info['cost']:.3f}")
+        for w in info["warnings"]:
+            st.warning(w)
+
+
 def t1_tools(card, key, msg_key):
     """Posts (fetched from Clay on request) and the Suggest T1 button."""
     p = card["person"]
@@ -287,8 +351,18 @@ def message_card(card, queue):
                                          "t3": drafts.t3(p)}[queue]
         if queue == "t1":
             t1_tools(card, key, msg_key)
-        st.text_area("Message (what you actually sent is saved in Touches)",
-                     key=msg_key, height=160)
+        if queue == "t1" and st.session_state.get(msg_key, "").strip():
+            # Once there is a message, the box to edit it with Claude sits next to it.
+            left, right = st.columns([3, 2])
+            with left:
+                st.text_area("Message (what you actually sent is saved in Touches)",
+                             key=msg_key, height=220)
+            with right:
+                edit_panel(card, key, msg_key)
+        else:
+            st.text_area("Message (what you actually sent is saved in Touches)",
+                         key=msg_key, height=160)
+        copy_box(st.session_state.get(msg_key, ""))
         st.button(f"Sent {queue.upper()}", key=f"sent_{key}", type="primary", on_click=do,
                   args=(p, f"sent_{queue}"), kwargs={"message_key": f"msg_{key}"})
         reply_buttons(card, key)
