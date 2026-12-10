@@ -87,8 +87,8 @@ RECONTACT_COOLDOWN_DAYS = 90
 # Follow-up timing for the outreach app (outreach.py). Days counted from the
 # previous message, only while the person has not replied.
 # Counted in working days (Mon to Fri), decided 9 Dec 2026.
-T2_AFTER_DAYS = 5   # T2 is due 5 working days after T1
-T3_AFTER_DAYS = 7   # T3 is due 7 working days after T2; after T3 the sequence stops
+T2_AFTER_DAYS = 3   # T2 is due 3 working days after T1 (was 5; changed 10 Dec 2026)
+T3_AFTER_DAYS = 3   # T3 is due 3 working days after T2 (was 7); after T3 it stops
 
 # Invite queue: at most this many people per firm in the sequence at once, and a
 # weekly cap shown in the app (LinkedIn restricts accounts that invite too fast).

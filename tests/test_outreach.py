@@ -124,20 +124,20 @@ def whole_firm_skip_is_one_row_per_person():
 
 
 @check
-def t2_due_five_working_days_after_t1():
+def t2_due_three_working_days_after_t1():
     p = person("p1", status="t1_sent")
     t1 = [{"person_id": "p1", "touch_type": "t1", "date": "2026-12-09"}]  # Wed
-    assert outreach.stage(p, t1, date(2026, 12, 15)) == ("waiting", date(2026, 12, 16))
-    assert outreach.stage(p, t1, date(2026, 12, 16)) == ("t2", date(2026, 12, 16))
+    assert outreach.stage(p, t1, date(2026, 12, 11)) == ("waiting", date(2026, 12, 14))
+    assert outreach.stage(p, t1, date(2026, 12, 14)) == ("t2", date(2026, 12, 14))  # Mon
 
 
 @check
-def t3_due_seven_working_days_after_t2():
+def t3_due_three_working_days_after_t2():
     p = person("p1", status="t1_sent")
     touches = [{"person_id": "p1", "touch_type": "t1", "date": "2026-12-09"},
-               {"person_id": "p1", "touch_type": "t2", "date": "2026-12-16"}]  # Wed
-    assert outreach.stage(p, touches, date(2026, 12, 24))[0] == "waiting"
-    assert outreach.stage(p, touches, date(2026, 12, 25)) == ("t3", date(2026, 12, 25))
+               {"person_id": "p1", "touch_type": "t2", "date": "2026-12-14"}]  # Mon
+    assert outreach.stage(p, touches, date(2026, 12, 16))[0] == "waiting"
+    assert outreach.stage(p, touches, date(2026, 12, 17)) == ("t3", date(2026, 12, 17))
 
 
 @check
@@ -146,7 +146,7 @@ def tracking_after_t1_shows_t2_due():
     t1 = [{"person_id": "p1", "touch_type": "t1", "date": "2026-12-09", "outcome": ""}]
     tr = outreach.tracking(p, t1, [], "sg_a", TODAY)
     assert tr["last_touch"] == "t1" and tr["t1_sent_date"] == "2026-12-09"
-    assert tr["next_step"] == "send T2" and tr["next_step_due"] == "2026-12-16", tr
+    assert tr["next_step"] == "send T2" and tr["next_step_due"] == "2026-12-14", tr
     assert tr["skip_status"] == ""
 
 

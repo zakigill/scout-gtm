@@ -417,8 +417,8 @@ Done when: Tier A accounts have People rows with LinkedIn URLs.
 Manual for now (decided 8 Dec 2026): Zaki sends invites and messages himself on LinkedIn;
 no HeyReach yet.
 * [x] Outreach interface (8 Dec 2026): local Streamlit app, `streamlit run outreach_app.py`
-      (logic in outreach.py). Queues: Send T1, T2 due (5 days after T1), T3 due (7 days
-      after T2), Replied, To invite (signal priority, then Tier A, then B; max 5 per firm (was 3, raised 9 Dec);
+      (logic in outreach.py). Queues: Send T1, T2 due (3 working days after T1), T3 due (3
+      working days after T2), Replied, To invite (signal priority, then Tier A, then B; max 5 per firm (was 3, raised 9 Dec);
       IR first), Waiting, Finished, Search. Each button appends a Touches row and sets
       outreach_status / invite_date / accepted_date. Free to run (no AI calls).
 * [x] Always on (8 Dec 2026): starts at login via ~/Library/LaunchAgents/
@@ -428,7 +428,8 @@ no HeyReach yet.
       18-month snooze); Skips tab + a People.notes line; Skipped page with Restore; a
       new signal brings people back (ends a snooze early). Never touches
       outreach_status / do_not_contact. Tests: python tests/test_outreach.py.
-* [x] T2 / T3 counted in working days (5 and 7); public holidays not skipped.
+* [x] T2 / T3 counted in working days: 3 after each touch (was 5 and 7; changed 10 Dec
+      2026); public holidays not skipped.
 * [x] People tracking columns (9 Dec 2026): last_touch, next_step, next_step_due,
       skip_status ... at the end of People, kept current by the app and
       `python outreach.py --sync-people`. Skip / Snooze also on Waiting to accept
