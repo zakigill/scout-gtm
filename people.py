@@ -99,6 +99,11 @@ junior_daily_user. Never dismiss someone because the title is junior: they are o
 the best champion.
 Use role_bucket other only for someone who clearly matters but fits none of these.
 
+Multi-strategy groups: if the pages label people by business unit (e.g. "Capmont \
+Private Equity" vs "Capmont Technology"), pick only people in the venture / technology \
+unit that matches the firm name given; never pick private equity, private credit or \
+portfolio-operations people. Group-wide fundraising / IR staff may still be picked.
+
 Never pick: fund accounting, reporting or admin-only staff, legal, comms, marketing, \
 talent, events, executive assistants, venture partners or advisers who are not on the \
 fund team, board members, chairmen, or portfolio company people.
