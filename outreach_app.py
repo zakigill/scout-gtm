@@ -280,16 +280,53 @@ def header(card):
         url_box(p, p["person_id"])
 
 
-def by_firm(cards, show_card):
+def invite_all(firm_cards):
+    """Callback: mark everyone shown for a firm as invited, exactly as their own
+    Invited buttons would (Touches row, status, invite_date, tracking), in two Sheet
+    requests. If the write fails, nobody changes."""
+    d, ss = data(), st.session_state
+    people = [c["person"] for c in firm_cards if not done(c["person"])]
+    touches, updates, undo = [], {}, []
+    for p in people:
+        touch, upd = outreach.plan_action(p, "invited")
+        before = outreach.apply_in_memory(p, d["touches"], touch, upd)
+        track = outreach.tracking_for(p, d["touches"], d["skips"], d["signals"])
+        before.update({k: p.get(k, "") for k in track if k not in before})
+        p.update(track)
+        touches.append(touch)
+        updates[str(p["person_id"])] = dict(upd, **track)
+        undo.append((p, touch, before))
+    try:
+        writer().write_many(touches, updates)
+    except Exception as e:
+        for p, touch, before in undo:
+            outreach.undo_in_memory(p, d["touches"], touch, before)
+        ss.setdefault("errors", {})[str(people[0]["person_id"])] = (
+            f"Could not mark the firm as invited, nothing changed: {e}")
+        return
+    for p in people:
+        ss.setdefault("done", {})[str(p["person_id"])] = "invited"
+
+
+def by_firm(cards, show_card, firm_button=False):
     """Draw cards grouped by firm, in queue order: one bordered block per firm with
-    the firm's name, why it is a target and its signal source, then its people."""
+    the firm's name, why it is a target and its signal source, then its people.
+    firm_button: a "Mark all as invited" button per firm (To invite page)."""
     groups = {}
     for card in cards:
         groups.setdefault(card["person"]["account_id"], []).append(card)
     for firm_cards in groups.values():
         first = firm_cards[0]
         with st.container(border=True):
-            st.subheader(f"{first['person']['firm_name']}  ({len(firm_cards)})")
+            if firm_button:
+                h1, h2 = st.columns([4, 1])
+                h1.subheader(f"{first['person']['firm_name']}  ({len(firm_cards)})")
+                h2.button(f"Mark all {len(firm_cards)} as invited",
+                          key=f"invall_{first['person']['account_id']}",
+                          icon=":material/done_all:", on_click=invite_all,
+                          args=(firm_cards,), use_container_width=True)
+            else:
+                st.subheader(f"{first['person']['firm_name']}  ({len(firm_cards)})")
             st.caption(first["reason"])
             c1, c2, c3 = st.columns([4, 1, 1])
             c1.caption(first["source"])
@@ -702,7 +739,7 @@ elif page == "replied":
 elif page == "invite":
     st.caption("Signal-priority firms first, then Tier A, then Tier B. "
                "Send the invite on LinkedIn, then click Invited.")
-    by_firm(q["invite"], invite_card)
+    by_firm(q["invite"], invite_card, firm_button=True)
 elif page == "waiting":
     # Two kinds of waiting: messaged and a follow-up is booked for a date (soonest
     # first), or invited and not yet accepted (oldest invite first).

@@ -449,6 +449,16 @@ class Writer:
         if cells:
             self.people_ws.batch_update(cells, value_input_option="RAW")
 
+    def write_many(self, touches, updates_by_person):
+        """Several people at once (e.g. a whole firm marked invited): all Touches rows
+        in one append and all People cells in one request."""
+        if touches:
+            self.touches_ws.append_rows([[t.get(c, "") for c in self.touches_header]
+                                         for t in touches],
+                                        value_input_option="RAW", table_range="A1")
+        if updates_by_person:
+            self.update_people(updates_by_person)
+
     def write(self, person_id, touch, updates):
         if touch:
             self.touches_ws.append_rows([[touch.get(c, "") for c in self.touches_header]],
