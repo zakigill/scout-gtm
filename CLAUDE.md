@@ -38,7 +38,7 @@ Full detail in docs/scout-context.md, section 2. For the code:
 
 ## Environment
 
-* Mac. Project folder: `~/Developer/scout-gtm`. Python virtual environment in `.venv`
+* Mac. Project folder: `~/Developer/in-github/scout-gtm`. Python virtual environment in `.venv`
   (activate with `source .venv/bin/activate`).
 * Packages are listed in `requirements.txt`. Add any new package there.
 * Scheduled runs: GitHub Actions, `.github/workflows/monitor.yml` (Mondays 06:17 UTC,
@@ -51,7 +51,7 @@ Full detail in docs/scout-context.md, section 2. For the code:
 * Secrets: `.env` locally, GitHub Actions secrets in the cloud. Keys: ANTHROPIC_API_KEY,
   COMPANIES_HOUSE_API_KEY, GOOGLE_SHEET_ID, GOOGLE_APPLICATION_CREDENTIALS
   (points to `service-account.json`), SEC_USER_AGENT (SEC EDGAR requires a name and
-  contact email, e.g. "Scout GTM zaki@scout-vc.app"; also needed as a GitHub secret).
+  contact email, e.g. "Scout GTM zgill778@gmail.com"; also needed as a GitHub secret).
   `.env.example` lists the keys with no values.
 
 ### Hard rules on secrets and data

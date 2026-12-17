@@ -241,15 +241,15 @@ PEOPLE_MODEL = "sonnet"
 # Google Alerts delivered as RSS (one URL per alert). Zaki pastes them in; see
 # docs/google-alerts.md for the recommended queries.
 GOOGLE_ALERTS_FEEDS = [
-    "https://www.google.com/alerts/feeds/04836078398453108871/2299712536889277477",
-    "https://www.google.com/alerts/feeds/04836078398453108871/11223248215951975377",
-    "https://www.google.com/alerts/feeds/04836078398453108871/3657762467013814872",
-    "https://www.google.com/alerts/feeds/04836078398453108871/14934641752765728189",
-    "https://www.google.com/alerts/feeds/04836078398453108871/4465626911871648122",
-    "https://www.google.com/alerts/feeds/04836078398453108871/10964697040848831409",
-    "https://www.google.com/alerts/feeds/04836078398453108871/722198907601869282",
-    "https://www.google.com/alerts/feeds/04836078398453108871/4683731828254359940",
-    "https://www.google.com/alerts/feeds/04836078398453108871/9692002964477799605",
+    "https://www.google.com/alerts/feeds/10100211510788314565/10450942085066321552",
+    "https://www.google.com/alerts/feeds/10100211510788314565/1232958368812342580",
+    "https://www.google.com/alerts/feeds/10100211510788314565/6619214524395494271",
+    "https://www.google.com/alerts/feeds/10100211510788314565/783041942203567099",
+    "https://www.google.com/alerts/feeds/10100211510788314565/13935206720789067102",
+    "https://www.google.com/alerts/feeds/10100211510788314565/5117032360921388927",
+    "https://www.google.com/alerts/feeds/10100211510788314565/106545987344959537",
+    "https://www.google.com/alerts/feeds/10100211510788314565/6176574504005857555",
+    "https://www.google.com/alerts/feeds/10100211510788314565/10140266889199379790",
 ]
 
 # SEC EDGAR. SEC asks for at most 10 requests a second. Requests are spaced at least
